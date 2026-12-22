@@ -68,7 +68,7 @@ public class AppConfig {
         props.setProperty("deepseek.baseUrl", DEFAULT_DEEPSEEK_BASE);
         props.setProperty("deepseek.model", DEFAULT_DEEPSEEK_MODEL);
         props.setProperty("deepseek.timeoutSeconds", "30");
-        props.setProperty("deepseek.maxTokens", "420");
+        props.setProperty("deepseek.maxTokens", "800");
         props.setProperty("deepseek.temperature", "0.8");
         props.setProperty("deepseek.disableThinking", "true");
         props.setProperty("llm.fallbackToMock", "true");
@@ -208,7 +208,7 @@ public class AppConfig {
     }
 
     public int deepseekMaxTokens() {
-        return intValue("deepseek.maxTokens", 420, 80, 2000);
+        return intValue("deepseek.maxTokens", 800, 80, 2000);
     }
 
     public double deepseekTemperature() {

@@ -131,7 +131,7 @@ deepseek.apiKey=sk-你的DeepSeekKey
 deepseek.baseUrl=https://api.deepseek.com
 deepseek.model=deepseek-flash
 deepseek.timeoutSeconds=30
-deepseek.maxTokens=420
+deepseek.maxTokens=800
 deepseek.temperature=0.8
 deepseek.disableThinking=true
 llm.fallbackToMock=true
@@ -309,7 +309,7 @@ SimMeeting/
    │  ├─ llm/                      # LlmClient 接口、HttpLlmClient、MockLlmClient、FallbackLlmClient、LlmClientFactory、PromptBuilder、OutputGuard
    │  ├─ voice/                    # VoiceService/VoiceInputSession 接口、DoubaoVoiceService（Realtime/SAUC ASR + TTS 2.0/3.0/V1）、FileVoiceService、AudioPlayer、MicrophoneCapture、AudioDevices（设备枚举与输入测试）、SaucProtocol、PcmAudio、VoiceServiceFactory
    │  └─ ui/                       # Swing 界面：MainFrame、LoginPanel、RoleSelectPanel、PreflightPanel（会前自检）、AppShellPanel、MeetingSetupPanel、MeetingPanel、HistoryPanel、SummaryDialog、MeetingDetailView、Theme、UiComponents、HtmlUtil
-   └─ test/java/com/simmeeting/    # JUnit 5 测试（57 个）
+   └─ test/java/com/simmeeting/    # JUnit 5 测试（59 个）
 ```
 
 ### 5.1 面向对象与技术点对应
@@ -336,7 +336,7 @@ SimMeeting/
 
 ### 5.3 可选配置项（一般无需修改）
 
-- `deepseek.maxTokens`（默认 420）、`deepseek.temperature`（默认 0.8）、`deepseek.disableThinking` 类配置见 `config.example.properties`。
+- `deepseek.maxTokens`（默认 800）、`deepseek.temperature`（默认 0.8）、`deepseek.disableThinking` 类配置见 `config.example.properties`。
 - `llm.fallbackToMock=false` 可关闭自动降级；此时若在线调用仍失败，`MeetingService` 仍会用内置 Mock 兜底完成当前发言并在聊天区提示，确保会议不中断。
 - `deepseek.timeoutSeconds` 支持 5–120 秒（默认 30）；设置为非法值时自动回退默认值。
 
@@ -348,7 +348,7 @@ SimMeeting/
 mvn test
 ```
 
-当前共 **57 个 JUnit 5 测试**，全部通过，覆盖：
+当前共 **59 个 JUnit 5 测试**，全部通过，覆盖：
 
 - `AuthServiceTest`：演示账号、PBKDF2 加盐哈希、密码规则、用户名唯一（忽略大小写）、错误提示、重启后登录。
 - `RoleCatalogTest`：7 个角色完整字段、唯一编号/姓名、7 个不同 TTS 2.0/3.0/V1 音色、编号/数字/姓名/岗位解析、只读集合。

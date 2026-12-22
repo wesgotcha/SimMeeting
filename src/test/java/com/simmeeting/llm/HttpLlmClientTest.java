@@ -35,8 +35,13 @@ class HttpLlmClientTest {
 
     private record Resp(int status, String body, long delayMs) {
         static Resp ok(String content) {
+            return withFinish(content, "stop");
+        }
+
+        static Resp withFinish(String content, String finishReason) {
             String escaped = content.replace("\\", "\\\\").replace("\"", "\\\"");
-            return new Resp(200, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"" + escaped + "\"}}]}", 0);
+            return new Resp(200, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"" + escaped
+                    + "\"},\"finish_reason\":\"" + finishReason + "\"}]}", 0);
         }
     }
 
@@ -118,6 +123,34 @@ class HttpLlmClientTest {
             assertTrue(body.contains("只输出该角色的一段发言"));
             assertTrue(body.contains("【最近 6 条对话】"));
             assertFalse(body.contains("sk-test-secret"), "请求正文不得包含 API Key");
+        }
+    }
+
+    @Test
+    void truncatedResponseIsContinuedUntilComplete() throws Exception {
+        try (TestServer server = new TestServer(hit -> hit == 1
+                ? Resp.withFinish("张岚：接口契约必须先冻结，否则前后端", "length")
+                : Resp.withFinish("各写一套，返工成本会吃掉整个周期。", "stop"))) {
+            HttpLlmClient client = client(server, "sk-test-secret", 5);
+            LlmReply reply = client.complete(sampleRequest());
+            assertEquals(2, server.hits.get(), "finish_reason=length 应自动续写一次");
+            assertEquals("接口契约必须先冻结，否则前后端各写一套，返工成本会吃掉整个周期。", reply.content());
+            String continuationBody = server.lastBody.get();
+            assertTrue(continuationBody.contains("继续输出剩余内容"));
+            assertTrue(continuationBody.contains("张岚：接口契约必须先冻结"));
+            assertTrue(continuationBody.contains("\"role\":\"assistant\""));
+        }
+    }
+
+    @Test
+    void continuationFailureKeepsPartialReply() throws Exception {
+        try (TestServer server = new TestServer(hit -> hit == 1
+                ? Resp.withFinish("先说约束：12 周、7 个人、2 万预算，", "length")
+                : new Resp(500, "{\"error\":{\"message\":\"internal error\"}}", 0))) {
+            HttpLlmClient client = client(server, "sk-test-secret", 5);
+            LlmReply reply = client.complete(sampleRequest());
+            assertEquals(2, server.hits.get());
+            assertEquals("先说约束：12 周、7 个人、2 万预算，", reply.content());
         }
     }
 

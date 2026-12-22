@@ -26,6 +26,13 @@ import java.time.Duration;
  */
 public class HttpLlmClient implements LlmClient {
     public static final String ENGINE_NAME = "DeepSeek";
+    private static final int MAX_CONTINUATIONS = 2;
+    private static final String CONTINUE_PROMPT =
+            "请紧接你上一段发言的中断处继续输出剩余内容。直接从下一个字开始写，不要重复已经输出的部分，"
+                    + "不要加角色名前缀、解释、标题或 Markdown。";
+
+    private record ParsedResponse(String content, String finishReason) {
+    }
 
     private final String endpoint;
     private final String baseUrl;
@@ -81,7 +88,32 @@ public class HttpLlmClient implements LlmClient {
         for (int attempt = 1; attempt <= 2; attempt++) {
             try {
                 HttpResponse<String> response = send(body);
-                return parseResponse(response, request);
+                ParsedResponse parsed = parseResponse(response);
+                String raw = parsed.content();
+                int continuations = 0;
+                while ("length".equalsIgnoreCase(parsed.finishReason())
+                        && raw.length() < OutputGuard.MAX_LENGTH
+                        && continuations < MAX_CONTINUATIONS) {
+                    try {
+                        HttpResponse<String> next = send(buildContinuationBody(request, raw));
+                        ParsedResponse continued = parseResponse(next);
+                        if (continued.content().isEmpty()) {
+                            break;
+                        }
+                        raw = raw + continued.content();
+                        parsed = continued;
+                        continuations++;
+                    } catch (LlmException continuationError) {
+                        // 续写失败时保留已拿到的前半段，不让整条回复丢失
+                        break;
+                    }
+                }
+                String cleaned = OutputGuard.clean(raw, request.aiRole());
+                if (cleaned.isEmpty()) {
+                    throw new LlmException(LlmException.Kind.BAD_RESPONSE, "返回内容为空或触发了安全拦截",
+                            "LLM 返回了空内容或疑似泄露提示词的内容（已触发安全拦截），本次发言未采用。请重试一次；若反复出现，可临时使用 Mock 离线模式。");
+                }
+                return new LlmReply(cleaned, ENGINE_NAME, false, null);
             } catch (LlmException e) {
                 last = e;
                 if (!isRetryable(e.getKind()) || attempt == 2) {
@@ -117,6 +149,26 @@ public class HttpLlmClient implements LlmClient {
     }
 
     private String buildRequestBody(LlmRequest request) {
+        JsonObject root = baseRequestBody();
+        JsonArray messages = new JsonArray();
+        messages.add(message("system", PromptBuilder.buildSystem(request)));
+        messages.add(message("user", PromptBuilder.buildUser(request)));
+        root.add("messages", messages);
+        return JsonUtil.COMPACT.toJson(root);
+    }
+
+    private String buildContinuationBody(LlmRequest request, String partialRaw) {
+        JsonObject root = baseRequestBody();
+        JsonArray messages = new JsonArray();
+        messages.add(message("system", PromptBuilder.buildSystem(request)));
+        messages.add(message("user", PromptBuilder.buildUser(request)));
+        messages.add(message("assistant", partialRaw));
+        messages.add(message("user", CONTINUE_PROMPT));
+        root.add("messages", messages);
+        return JsonUtil.COMPACT.toJson(root);
+    }
+
+    private JsonObject baseRequestBody() {
         JsonObject root = new JsonObject();
         root.addProperty("model", model);
         root.addProperty("stream", false);
@@ -127,11 +179,7 @@ public class HttpLlmClient implements LlmClient {
             thinking.addProperty("type", "disabled");
             root.add("thinking", thinking);
         }
-        JsonArray messages = new JsonArray();
-        messages.add(message("system", PromptBuilder.buildSystem(request)));
-        messages.add(message("user", PromptBuilder.buildUser(request)));
-        root.add("messages", messages);
-        return JsonUtil.COMPACT.toJson(root);
+        return root;
     }
 
     private static JsonObject message(String role, String content) {
@@ -173,7 +221,7 @@ public class HttpLlmClient implements LlmClient {
         }
     }
 
-    private LlmReply parseResponse(HttpResponse<String> response, LlmRequest request) throws LlmException {
+    private ParsedResponse parseResponse(HttpResponse<String> response) throws LlmException {
         int status = response.statusCode();
         String body = response.body() == null ? "" : response.body();
         if (status != 200) {
@@ -185,19 +233,14 @@ public class HttpLlmClient implements LlmClient {
             if (choices == null || choices.isEmpty()) {
                 throw new JsonParseException("choices 为空");
             }
-            JsonObject message = choices.get(0).getAsJsonObject().getAsJsonObject("message");
+            JsonObject choice = choices.get(0).getAsJsonObject();
+            JsonObject message = choice.getAsJsonObject("message");
             if (message == null || !message.has("content") || message.get("content").isJsonNull()) {
                 throw new JsonParseException("message.content 为空");
             }
-            String raw = message.get("content").getAsString();
-            String cleaned = OutputGuard.clean(raw, request.aiRole());
-            if (cleaned.isEmpty()) {
-                throw new LlmException(LlmException.Kind.BAD_RESPONSE, "返回内容为空或触发了安全拦截",
-                        "LLM 返回了空内容或疑似泄露提示词的内容（已触发安全拦截），本次发言未采用。请重试一次；若反复出现，可临时使用 Mock 离线模式。");
-            }
-            return new LlmReply(cleaned, ENGINE_NAME, false, null);
-        } catch (LlmException e) {
-            throw e;
+            JsonElement finishReason = choice.get("finish_reason");
+            String reason = finishReason == null || finishReason.isJsonNull() ? "" : finishReason.getAsString();
+            return new ParsedResponse(message.get("content").getAsString(), reason);
         } catch (RuntimeException e) {
             throw new LlmException(LlmException.Kind.BAD_RESPONSE, "响应 JSON 无法解析",
                     "LLM 返回的数据格式异常（不是有效的 OpenAI 兼容响应）。请确认 deepseek.baseUrl 指向 /chat/completions 兼容接口，或暂时使用 Mock 离线模式。", e);

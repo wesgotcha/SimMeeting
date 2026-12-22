@@ -8,6 +8,7 @@ import java.util.regex.Pattern;
  * 对 LLM 输出做最小化清理：去掉代码块/角色名前缀，拦截明显复述内部提示词的输出，并限制长度。
  */
 public final class OutputGuard {
+    public static final int MAX_LENGTH = 700;
     private static final Pattern FENCE = Pattern.compile("^```[a-zA-Z]*\\s*|\\s*```$");
     private static final Pattern AI_PREFIX = Pattern.compile("^(?:作为)?\\s*(?:AI|人工智能|语言模型)[：:，,]\\s*");
 
@@ -41,8 +42,8 @@ public final class OutputGuard {
         }
         text = AI_PREFIX.matcher(text).replaceFirst("");
         text = text.replaceAll("\\n{3,}", "\n\n").trim();
-        if (text.length() > 700) {
-            text = text.substring(0, 700) + "…";
+        if (text.length() > MAX_LENGTH) {
+            text = text.substring(0, MAX_LENGTH) + "…";
         }
         return text.trim();
     }
