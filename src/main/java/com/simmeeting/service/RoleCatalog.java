@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 内置 7 个默认角色卡（spec 表 1）。角色卡同时携带 TTS 3.0 与 TTS V1 的默认音色映射。
+ * 内置 7 个默认角色卡（spec 表 1）。角色卡同时携带 TTS 2.0、TTS 3.0 与 TTS V1 的默认音色映射。
  */
 public final class RoleCatalog {
     private static final List<Role> ROLES = List.of(
@@ -19,6 +19,7 @@ public final class RoleCatalog {
                     "技术可行性与测试成本；压力下容易压缩测试时间",
                     List.of("解决谁的什么问题？", "这个放进 v1.1。", "验收标准写清楚。"),
                     "#C2741A",
+                    "zh_female_cancan_uranus_bigtts",
                     "multi_female_zhixingnv_v3_uranus_bigtts",
                     "zh_female_cancan_mars_bigtts"),
             new Role("R02", "陈诚", "项目经理",
@@ -28,6 +29,7 @@ public final class RoleCatalog {
                     "技术细节；有时过于乐观，低估联调成本",
                     List.of("按 7 人团队估算……", "截止日期是哪天？", "先更新风险登记表。"),
                     "#2563EB",
+                    "zh_male_ruyayichen_uranus_bigtts",
                     "multi_male_m191_v3_uranus_bigtts",
                     "zh_male_M392_conversation_wvae_bigtts"),
             new Role("R03", "王工", "架构师",
@@ -37,6 +39,7 @@ public final class RoleCatalog {
                     "用户情绪与排期压力；有时过于保守",
                     List.of("先说约束。", "接口契约先行。", "这三个底线不能省。"),
                     "#475569",
+                    "zh_male_m191_uranus_bigtts",
                     "multi_male_taocheng_v3_uranus_bigtts",
                     "zh_male_ahu_conversation_wvae_bigtts"),
             new Role("R04", "赵磊", "后端开发",
@@ -46,6 +49,7 @@ public final class RoleCatalog {
                     "交互体验；不喜欢需求中途变更",
                     List.of("先定接口契约。", "字段冻结后再改要评估返工。", "异常码统一。"),
                     "#0D9488",
+                    "zh_male_liufei_uranus_bigtts",
                     "multi_male_yangguangqingnian_v3_uranus_bigtts",
                     "zh_male_yangguangqingnian_mars_bigtts"),
             new Role("R05", "周敏", "前端开发",
@@ -55,6 +59,7 @@ public final class RoleCatalog {
                     "服务端容量；容易低估后端工作量",
                     List.of("我提个反例。", "空态和错误态呢？", "字段和错误码先对齐。"),
                     "#DB2777",
+                    "zh_female_xiaohe_uranus_bigtts",
                     "multi_female_tuanzi_v3_uranus_bigtts",
                     "zh_female_wanwanxiaohe_moon_bigtts"),
             new Role("R06", "孙悦", "测试工程师",
@@ -64,6 +69,7 @@ public final class RoleCatalog {
                     "商业优先级；容易被认为“拖进度”",
                     List.of("预期结果是什么？", "这条有边界用例吗？", "冒烟不过不能合。"),
                     "#7C3AED",
+                    "zh_female_vv_uranus_bigtts",
                     "multi_female_wenroushunv_v3_uranus_bigtts",
                     "zh_female_qingxin_mars_bigtts"),
             new Role("R07", "何总", "客户代表",
@@ -73,6 +79,7 @@ public final class RoleCatalog {
                     "技术约束；容易承诺过多",
                     List.of("我只看结果。", "12 周能上线吗？", "先给我看能演示的主线。"),
                     "#B91C1C",
+                    "zh_male_dayi_uranus_bigtts",
                     "multi_female_wenrouxiaoya_v3_uranus_bigtts",
                     "zh_female_wenrouxiaoya_moon_bigtts")
     );
@@ -101,7 +108,7 @@ public final class RoleCatalog {
         for (Role r : ROLES) {
             copy.add(new Role(r.getId(), r.getName(), r.getTitle(), r.getGoal(), r.getConcerns(),
                     r.getSpeakingStyle(), r.getBlindSpot(), r.getTypicalPhrases(), r.getColorHex(),
-                    r.getV3VoiceId(), r.getV1VoiceId()));
+                    r.getV2VoiceId(), r.getV3VoiceId(), r.getV1VoiceId()));
         }
         return copy;
     }

@@ -300,6 +300,52 @@ class MeetingServiceTest {
     }
 
     @Test
+    void aiVoiceMessagesAreMarkedVoiceWhenListenerSucceedsAndFallBackToTextOnError() throws Exception {
+        Meeting meeting = start("R01", MeetingTemplate.REQUIREMENTS_REVIEW);
+        TurnResult spoken = service.processTurn(meeting, "请用语音回应本轮议题。", new TurnListener() {
+            @Override
+            public void onUserMessage(Message message) {
+            }
+
+            @Override
+            public void onAiMessage(Message message, Role aiRole) {
+            }
+
+            @Override
+            public MessageType chooseAiDeliveryType(Role aiRole, String content, int round) {
+                return MessageType.VOICE;
+            }
+        });
+        assertFalse(spoken.aiMessages().isEmpty());
+        for (Message ai : spoken.aiMessages()) {
+            assertEquals(MessageType.VOICE, ai.getType());
+        }
+
+        TurnResult broken = service.processTurn(meeting, "如果语音合成失败也要继续。", new TurnListener() {
+            @Override
+            public void onUserMessage(Message message) {
+            }
+
+            @Override
+            public void onAiMessage(Message message, Role aiRole) {
+            }
+
+            @Override
+            public MessageType chooseAiDeliveryType(Role aiRole, String content, int round) {
+                throw new IllegalStateException("audio device unavailable");
+            }
+        });
+        assertFalse(broken.aiMessages().isEmpty());
+        for (Message ai : broken.aiMessages()) {
+            assertEquals(MessageType.TEXT, ai.getType());
+        }
+        assertTrue(broken.notices().stream().anyMatch(n -> n.contains("语音播报") && n.contains("文字")));
+        Meeting finished = service.finishMeeting(meeting);
+        String report = Files.readString(repository.textPathOf(finished), StandardCharsets.UTF_8);
+        assertTrue(report.contains("[VOICE]："));
+    }
+
+    @Test
     void invalidInputsAreRejectedWithActionableMessages() throws Exception {
         Meeting meeting = start("R02", MeetingTemplate.DESIGN_REVIEW);
         ValidationException empty = assertThrows(ValidationException.class,

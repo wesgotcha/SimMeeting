@@ -20,6 +20,8 @@ public class AppConfig {
     public static final String DEFAULT_ASR_REALTIME_URL = "wss://openspeech.bytedance.com/api/v3/speech-to-text/realtime";
     public static final String DEFAULT_ASR_SAUC_URL = "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel";
     public static final String DEFAULT_TTS_V3_BASE = "https://voice.cn-beijing.volces.com";
+    public static final String DEFAULT_TTS_V2_URL = "https://openspeech.bytedance.com/api/v3/tts/unidirectional";
+    public static final String DEFAULT_TTS_V2_RESOURCE_ID = "seed-tts-2.0";
     public static final String DEFAULT_TTS_V1_URL = "https://openspeech.bytedance.com/api/v1/tts";
     public static final String DEFAULT_TTS_MODEL = "doubao-seed-tts-3.0";
     public static final String DEFAULT_RESOURCE_ID = "volc.bigasr.sauc.duration";
@@ -77,9 +79,11 @@ public class AppConfig {
         props.setProperty("doubao.asr.auth", "auto");
         props.setProperty("doubao.asr.realtimeModel", "seed-asr-realtime-2.0");
         props.setProperty("doubao.asr.resourceId", DEFAULT_RESOURCE_ID);
-        props.setProperty("doubao.tts.mode", "v3");
+        props.setProperty("doubao.tts.mode", "v2");
         props.setProperty("doubao.tts.modelId", DEFAULT_TTS_MODEL);
         props.setProperty("doubao.tts.v3BaseUrl", DEFAULT_TTS_V3_BASE);
+        props.setProperty("doubao.tts.v2Url", DEFAULT_TTS_V2_URL);
+        props.setProperty("doubao.tts.v2ResourceId", DEFAULT_TTS_V2_RESOURCE_ID);
         props.setProperty("doubao.tts.v1Url", DEFAULT_TTS_V1_URL);
         props.setProperty("doubao.tts.cluster", "volcano_tts");
     }
@@ -237,7 +241,11 @@ public class AppConfig {
     }
 
     public String ttsMode() {
-        return "v1".equals(value("doubao.tts.mode").toLowerCase()) ? "v1" : "v3";
+        String mode = value("doubao.tts.mode").toLowerCase();
+        if ("v1".equals(mode)) {
+            return "v1";
+        }
+        return "v3".equals(mode) ? "v3" : "v2";
     }
 
     public String ttsModelId() {
@@ -248,6 +256,16 @@ public class AppConfig {
     public String ttsV3BaseUrl() {
         String url = value("doubao.tts.v3BaseUrl");
         return url.isEmpty() ? DEFAULT_TTS_V3_BASE : url;
+    }
+
+    public String ttsV2Url() {
+        String url = value("doubao.tts.v2Url");
+        return url.isEmpty() ? DEFAULT_TTS_V2_URL : url;
+    }
+
+    public String ttsV2ResourceId() {
+        String id = value("doubao.tts.v2ResourceId");
+        return id.isEmpty() ? DEFAULT_TTS_V2_RESOURCE_ID : id;
     }
 
     public String ttsV1Url() {
@@ -279,6 +297,10 @@ public class AppConfig {
         return hasDoubaoLegacyAuth() || hasDoubaoRealtimeAuth();
     }
 
+    public boolean hasDoubaoV2TtsAuth() {
+        return hasDoubaoRealtimeAuth();
+    }
+
     public boolean hasDoubaoV3TtsAuth() {
         return hasDoubaoRealtimeAuth();
     }
@@ -289,7 +311,9 @@ public class AppConfig {
 
     public boolean isDoubaoCredentialsComplete() {
         boolean asrOk = "sauc".equals(asrMode()) ? hasDoubaoSaucAuth() : hasDoubaoRealtimeAuth();
-        boolean ttsOk = "v1".equals(ttsMode()) ? hasDoubaoV1TtsAuth() : hasDoubaoV3TtsAuth();
+        String ttsMode = ttsMode();
+        boolean ttsOk = "v1".equals(ttsMode) ? hasDoubaoV1TtsAuth()
+                : "v3".equals(ttsMode) ? hasDoubaoV3TtsAuth() : hasDoubaoV2TtsAuth();
         return asrOk && ttsOk;
     }
 
@@ -298,7 +322,13 @@ public class AppConfig {
         if (override != null && !override.isEmpty()) {
             return override;
         }
-        return "v1".equals(mode) ? role.getV1VoiceId() : role.getV3VoiceId();
+        if ("v1".equals(mode)) {
+            return role.getV1VoiceId();
+        }
+        if ("v3".equals(mode)) {
+            return role.getV3VoiceId();
+        }
+        return role.getV2VoiceId();
     }
 
     public Map<String, String> voiceOverrides() {

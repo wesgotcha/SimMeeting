@@ -101,7 +101,6 @@ public class RoleSelectPanel extends JPanel {
 
         JPanel grid = new JPanel(new GridLayout(3, 3, 14, 14));
         grid.setOpaque(false);
-        grid.setPreferredSize(new Dimension(1100, 596));
         for (Role role : services.roleService().list()) {
             RoleCard card = new RoleCard(role);
             cards.add(card);
@@ -111,6 +110,9 @@ public class RoleSelectPanel extends JPanel {
         grid.add(new JPanel() {{
             setOpaque(false);
         }});
+        // 行高按卡片实际首选高度计算，适配 Windows 150% 等字体/DPI 缩放，避免底部文字被裁切。
+        int naturalHeight = grid.getPreferredSize().height;
+        grid.setPreferredSize(new Dimension(1100, Math.max(596, naturalHeight)));
 
         JPanel gridHolder = new JPanel(new BorderLayout());
         gridHolder.setOpaque(false);
@@ -204,7 +206,7 @@ public class RoleSelectPanel extends JPanel {
             idRow.add(Box.createHorizontalGlue());
             names.add(idRow);
             names.add(Box.createVerticalStrut(3));
-            JLabel goal = new JLabel(HtmlUtil.wrapHtml(HtmlUtil.escape(role.getGoal()), 262, "#66746E"));
+            JLabel goal = new JLabel(HtmlUtil.wrapHtml(HtmlUtil.escape(role.getGoal()), 220, "#66746E"));
             goal.setFont(Theme.font(12, Font.PLAIN));
             names.add(goal);
             top.add(names, BorderLayout.CENTER);

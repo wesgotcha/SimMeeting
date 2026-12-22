@@ -192,13 +192,15 @@ public class AppShellPanel extends JPanel {
         bottom.add(caption);
         bottom.add(Box.createVerticalStrut(8));
 
-        PillLabel llmPill = new PillLabel("LLM · " + services.llmDisplayName(), new Color(0x1F4638), new Color(0xD7EAE1), 11, true);
+        String llmShort = services.llmOnlineConfigured() ? "DeepSeek 在线" : services.llmDisplayName();
+        PillLabel llmPill = new PillLabel("LLM · " + llmShort, new Color(0x1F4638), new Color(0xD7EAE1), 11, true);
         llmPill.setAlignmentX(Component.LEFT_ALIGNMENT);
         llmPill.setToolTipText(services.llmStatusNote());
         bottom.add(llmPill);
         bottom.add(Box.createVerticalStrut(6));
 
-        PillLabel voicePill = new PillLabel("语音 · " + services.voiceDisplayName(), new Color(0x3B2F20), new Color(0xF1D8BD), 11, true);
+        String voiceShort = services.voiceCloudActive() ? "豆包在线" : services.voiceDisplayName();
+        PillLabel voicePill = new PillLabel("语音 · " + voiceShort, new Color(0x3B2F20), new Color(0xF1D8BD), 11, true);
         voicePill.setAlignmentX(Component.LEFT_ALIGNMENT);
         voicePill.setToolTipText(services.voiceStatusNote());
         bottom.add(voicePill);

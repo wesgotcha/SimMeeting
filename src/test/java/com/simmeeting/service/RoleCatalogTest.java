@@ -21,6 +21,7 @@ class RoleCatalogTest {
         assertEquals(7, roles.size());
         Set<String> ids = new HashSet<>();
         Set<String> names = new HashSet<>();
+        Set<String> v2Voices = new HashSet<>();
         Set<String> v3Voices = new HashSet<>();
         Set<String> v1Voices = new HashSet<>();
         for (Role role : roles) {
@@ -34,10 +35,13 @@ class RoleCatalogTest {
             assertTrue(role.getConcerns().size() >= 3, role.getName() + " 应有关注点");
             assertTrue(role.getTypicalPhrases().size() >= 2, role.getName() + " 应有典型表达");
             assertTrue(role.getV3VoiceId().startsWith("multi_"));
+            assertTrue(role.getV2VoiceId().endsWith("_uranus_bigtts"));
             assertTrue(role.getColorHex().startsWith("#"));
+            assertTrue(v2Voices.add(role.getV2VoiceId()), "7 个角色应映射不同 TTS 2.0 音色");
             assertTrue(v3Voices.add(role.getV3VoiceId()), "7 个角色应映射不同 TTS 3.0 音色");
             assertTrue(v1Voices.add(role.getV1VoiceId()), "7 个角色应映射不同 TTS V1 音色");
         }
+        assertEquals(7, v2Voices.size());
         assertEquals(7, v3Voices.size());
         assertEquals(7, v1Voices.size());
     }
@@ -83,7 +87,7 @@ class RoleCatalogTest {
     @Test
     void rolesAreImmutableToCallers() {
         Role role = new Role("R99", "测试", "岗位", "目标", List.of("A"), "风格", "盲区",
-                List.of("口头禅"), "#000000", "v3", "v1");
+                List.of("口头禅"), "#000000", "v2", "v3", "v1");
         assertEquals(List.of("A"), role.getConcerns());
         assertThrows(UnsupportedOperationException.class, () -> role.getConcerns().add("B"));
         assertThrows(UnsupportedOperationException.class, () -> RoleCatalog.roles().add(role));

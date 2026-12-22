@@ -141,7 +141,9 @@ class VoiceAndConfigTest {
         assertEquals("auto", defaults.llmProvider());
         assertEquals("deepseek-flash", defaults.deepseekModel());
         assertEquals("realtime", defaults.asrMode());
-        assertEquals("v3", defaults.ttsMode());
+        assertEquals("v2", defaults.ttsMode());
+        assertEquals(AppConfig.DEFAULT_TTS_V2_URL, defaults.ttsV2Url());
+        assertEquals("seed-tts-2.0", defaults.ttsV2ResourceId());
         assertEquals(AppConfig.DEFAULT_ASR_REALTIME_URL, defaults.asrUrl());
         assertEquals("seed-asr-realtime-2.0", defaults.asrRealtimeModel());
         assertFalse(defaults.hasDeepSeekKey());
@@ -170,16 +172,28 @@ class VoiceAndConfigTest {
         assertTrue(cfg.hasDeepSeekKey());
         assertEquals(30, cfg.deepseekTimeoutSeconds(), "非法数字应回退默认值");
         assertTrue(cfg.isDoubaoCredentialsComplete());
-        assertEquals("custom_voice_r01", cfg.voiceIdFor(RoleCatalog.roles().get(0), "v3"));
-        assertEquals(RoleCatalog.roles().get(1).getV3VoiceId(), cfg.voiceIdFor(RoleCatalog.roles().get(1), "v3"));
+        assertEquals("custom_voice_r01", cfg.voiceIdFor(RoleCatalog.roles().get(0), "v2"));
+        assertEquals(RoleCatalog.roles().get(1).getV2VoiceId(), cfg.voiceIdFor(RoleCatalog.roles().get(1), "v2"));
         assertTrue(cfg.voiceOverrides().containsKey("R01"));
 
         VoiceServiceFactory.VoiceRuntime cloud = VoiceServiceFactory.create(cfg, paths);
         assertTrue(cloud.cloudActive());
         assertInstanceOf(DoubaoVoiceService.class, cloud.service());
-        assertTrue(cloud.displayName().contains("TTS 3.0"));
+        assertTrue(cloud.displayName().contains("TTS 2.0"));
         assertTrue(cloud.displayName().contains("实时 ASR"));
         cloud.service().close();
+
+        Files.writeString(configFile,
+                "voice.provider=auto\n"
+                        + "doubao.apiKey=test-doubao-key\n"
+                        + "doubao.tts.mode=v3\n",
+                StandardCharsets.UTF_8);
+        AppConfig v3cfg = AppConfig.load(configFile);
+        assertEquals("v3", v3cfg.ttsMode());
+        assertEquals(RoleCatalog.roles().get(1).getV3VoiceId(), v3cfg.voiceIdFor(RoleCatalog.roles().get(1), "v3"));
+        VoiceServiceFactory.VoiceRuntime v3Runtime = VoiceServiceFactory.create(v3cfg, paths);
+        assertTrue(v3Runtime.displayName().contains("TTS 3.0"));
+        v3Runtime.service().close();
 
         Files.writeString(configFile,
                 "voice.provider=auto\n"

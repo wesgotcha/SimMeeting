@@ -16,6 +16,7 @@ public class Role {
     private String blindSpot;
     private List<String> typicalPhrases = new ArrayList<>();
     private String colorHex;
+    private String v2VoiceId;
     private String v3VoiceId;
     private String v1VoiceId;
 
@@ -24,7 +25,7 @@ public class Role {
 
     public Role(String id, String name, String title, String goal, List<String> concerns,
                 String speakingStyle, String blindSpot, List<String> typicalPhrases,
-                String colorHex, String v3VoiceId, String v1VoiceId) {
+                String colorHex, String v2VoiceId, String v3VoiceId, String v1VoiceId) {
         this.id = id;
         this.name = name;
         this.title = title;
@@ -34,6 +35,7 @@ public class Role {
         this.blindSpot = blindSpot;
         this.typicalPhrases = new ArrayList<>(typicalPhrases);
         this.colorHex = colorHex;
+        this.v2VoiceId = v2VoiceId;
         this.v3VoiceId = v3VoiceId;
         this.v1VoiceId = v1VoiceId;
     }
@@ -72,6 +74,10 @@ public class Role {
 
     public String getColorHex() {
         return colorHex;
+    }
+
+    public String getV2VoiceId() {
+        return v2VoiceId;
     }
 
     public String getV3VoiceId() {

@@ -125,22 +125,24 @@ llm.fallbackToMock=true
 
 ### 3.3 豆包语音配置（同时兼容新版与旧版接口）
 
-系统按以下两套协议实现，通过 `doubao.asr.mode` 与 `doubao.tts.mode` 切换；**识别与合成可以混搭**，只要对应凭据齐全：
+系统按以下协议实现，通过 `doubao.asr.mode` 与 `doubao.tts.mode` 切换；**识别与合成可以混搭**，只要对应凭据齐全：
 
-| 环节 | 新版（当前文档推荐） | 旧版 / 兼容 |
+| 环节 | 新版 API Key（当前默认） | 其他兼容模式 |
 |---|---|---|
-| 流式语音识别 ASR | `doubao.asr.mode=realtime`，需要 `doubao.apiKey`。`wss://openspeech.bytedance.com/api/v3/speech-to-text/realtime`，纯 JSON 事件帧，`session.create` + `input_audio_buffer.append`（16kHz/16bit/单声道 PCM，100ms 一包），`server_vad` 自动断句，流式返回 partial / completed 文本。 | `doubao.asr.mode=sauc`，需要 `doubao.appId` + `doubao.accessToken`（或新版 `doubao.apiKey`）。`wss://openspeech.bytedance.com/api/v3/sauc/bigmodel`，二进制协议（4 字节头 + 可选 sequence + 大端长度 + gzip JSON/PCM），首包 `full client request`，音频包 100ms，末包带最后一包标记并附 400ms 静音。 |
-| 语音合成 TTS | `doubao.tts.mode=v3`，需要 `doubao.apiKey`。`POST https://voice.cn-beijing.volces.com/api/v3/text-to-speech/{voice_id}/streaming`，JSONL 流式响应，逐行取 `event=audio` 的 Base64 PCM 并解码拼接，模型 `doubao-seed-tts-3.0`。 | `doubao.tts.mode=v1`，需要 `doubao.appId` + `doubao.accessToken`。`POST https://openspeech.bytedance.com/api/v1/tts`，`Authorization: Bearer;<accessToken>`，`operation=query`，返回 `code=3000` 与 Base64 PCM（超长文本自动按句切分）。 |
+| 流式语音识别 ASR | `doubao.asr.mode=realtime`，需要 `doubao.apiKey`（控制台开通“流式语音识别 2.0”）。`wss://openspeech.bytedance.com/api/v3/speech-to-text/realtime`，纯 JSON 事件帧，`session.create`（模型 `seed-asr-realtime-2.0`）+ `input_audio_buffer.append`（16kHz/16bit/单声道 PCM，100ms 一包），`server_vad` 自动断句，流式返回 partial / completed 文本。 | `doubao.asr.mode=sauc`，需要 `doubao.appId` + `doubao.accessToken`（或新版 `doubao.apiKey`）。`wss://openspeech.bytedance.com/api/v3/sauc/bigmodel`，二进制协议（4 字节头 + 可选 sequence + 大端长度 + gzip JSON/PCM），首包 `full client request`，音频包 100ms，末包带最后一包标记并附 400ms 静音。 |
+| 语音合成 TTS | `doubao.tts.mode=v2`（默认），需要 `doubao.apiKey`（控制台开通“语音合成 2.0”，音色为 `*_uranus_bigtts`）。`POST https://openspeech.bytedance.com/api/v3/tts/unidirectional`，请求头 `X-Api-Key` + `X-Api-Resource-Id: seed-tts-2.0` + `X-Api-Request-Id`，`req_params` 传 `text`、`speaker`、`audio_params.format=pcm/sample_rate=16000`；响应为逐行 JSON，取 `data` 字段 Base64 PCM 拼接，末行 `code=20000000` 结束。 | `doubao.tts.mode=v3`，需要 `doubao.apiKey` 且项目开通“语音合成 3.0”。`POST https://voice.cn-beijing.volces.com/api/v3/text-to-speech/{voice_id}/streaming`，JSONL 流式响应，逐行取 `event=audio` 的 Base64 PCM 并解码拼接，模型 `doubao-seed-tts-3.0`。<br>`doubao.tts.mode=v1`，需要 `doubao.appId` + `doubao.accessToken`。`POST https://openspeech.bytedance.com/api/v1/tts`，`Authorization: Bearer;<accessToken>`，`operation=query`，返回 `code=3000` 与 Base64 PCM（超长文本自动按句切分）。 |
 
-**只开通了新版 API Key 的最小配置**（新版 ASR + TTS 3.0）：
+**只开通了新版 API Key 的最小配置**（流式语音识别 2.0 + 语音合成 2.0，默认推荐）：
 
 ```properties
 voice.provider=auto
 doubao.apiKey=你的豆包语音APIKey
 doubao.asr.mode=realtime
-doubao.tts.mode=v3
+doubao.tts.mode=v2
 # 其余保持默认即可
 ```
+
+> 如果控制台显示“语音合成 3.0”已开通，可把 `doubao.tts.mode` 改为 `v3`；如果只开通了“语音合成 2.0”，请保持 `v2`。如果调用返回 `requested resource not granted`，说明当前 API Key 所属项目尚未开通对应模型（开通管理按项目隔离），或需要切换到已开通的模式。
 
 **只开通了旧版应用（AppID + Access Token）的配置**（SAUC + TTS V1）：
 
@@ -161,19 +163,19 @@ doubao.voice.R06=zh_female_qingxin_mars_bigtts
 doubao.voice.R07=zh_female_wenrouxiaoya_moon_bigtts
 ```
 
-> 说明：旧版 TTS V1 的音色可用性取决于账号已开通的 `voice_type`。如果提示 `3050 音色不存在` 或授权不足，请以火山引擎控制台“音色列表”为准，修改 `doubao.voice.R01`–`R07`。新版 TTS 3.0 的默认映射使用当前文档列出的 7 个通用音色，一般无需修改。
+> 说明：旧版 TTS V1 的音色可用性取决于账号已开通的 `voice_type`。如果提示 `3050 音色不存在` 或授权不足，请以火山引擎控制台“音色列表”为准，修改 `doubao.voice.R01`–`R07`。新版 TTS 2.0 的默认映射使用 7 个 2.0 通用音色（`*_uranus_bigtts`）；TTS 3.0 使用 7 个 3.0 音色（`multi_*_v3_uranus_bigtts`），两套音色 ID 不通用，覆盖 `doubao.voice.*` 时请与当前 `doubao.tts.mode` 匹配。
 
-**7 个角色默认音色映射（TTS 3.0）**
+**7 个角色默认音色映射（TTS 2.0，默认）**
 
-| 角色 | 默认 `voice_id` |
-|---|---|
-| R01 张岚 · 产品负责人 | `multi_female_zhixingnv_v3_uranus_bigtts` |
-| R02 陈诚 · 项目经理 | `multi_male_m191_v3_uranus_bigtts` |
-| R03 王工 · 架构师 | `multi_male_taocheng_v3_uranus_bigtts` |
-| R04 赵磊 · 后端开发 | `multi_male_yangguangqingnian_v3_uranus_bigtts` |
-| R05 周敏 · 前端开发 | `multi_female_tuanzi_v3_uranus_bigtts` |
-| R06 孙悦 · 测试工程师 | `multi_female_wenroushunv_v3_uranus_bigtts` |
-| R07 何总 · 客户代表 | `multi_female_wenrouxiaoya_v3_uranus_bigtts` |
+| 角色 | 默认 `speaker`（2.0，`*_uranus_bigtts`） | TTS 3.0 音色（`tts.mode=v3` 时） |
+|---|---|---|
+| R01 张岚 · 产品负责人 | `zh_female_cancan_uranus_bigtts` | `multi_female_zhixingnv_v3_uranus_bigtts` |
+| R02 陈诚 · 项目经理 | `zh_male_ruyayichen_uranus_bigtts` | `multi_male_m191_v3_uranus_bigtts` |
+| R03 王工 · 架构师 | `zh_male_m191_uranus_bigtts` | `multi_male_taocheng_v3_uranus_bigtts` |
+| R04 赵磊 · 后端开发 | `zh_male_liufei_uranus_bigtts` | `multi_male_yangguangqingnian_v3_uranus_bigtts` |
+| R05 周敏 · 前端开发 | `zh_female_xiaohe_uranus_bigtts` | `multi_female_tuanzi_v3_uranus_bigtts` |
+| R06 孙悦 · 测试工程师 | `zh_female_vv_uranus_bigtts` | `multi_female_wenroushunv_v3_uranus_bigtts` |
+| R07 何总 · 客户代表 | `zh_male_dayi_uranus_bigtts` | `multi_female_wenrouxiaoya_v3_uranus_bigtts` |
 
 其他语音配置项：
 
@@ -185,8 +187,14 @@ doubao.asr.url=
 doubao.asr.saucUrl=
 doubao.asr.realtimeModel=seed-asr-realtime-2.0
 doubao.asr.auth=auto          # sauc 鉴权：auto / apiKey / appKey
+# TTS 2.0（默认）
+doubao.tts.mode=v2
+doubao.tts.v2Url=
+doubao.tts.v2ResourceId=seed-tts-2.0
+# TTS 3.0（可选）
 doubao.tts.modelId=doubao-seed-tts-3.0
 doubao.tts.v3BaseUrl=https://voice.cn-beijing.volces.com
+# TTS V1（旧版）
 doubao.tts.v1Url=https://openspeech.bytedance.com/api/v1/tts
 doubao.tts.cluster=volcano_tts
 ```
@@ -276,9 +284,9 @@ SimMeeting/
    │  ├─ repository/               # UserRepository、MeetingRepository 接口 + JSON 文件实现
    │  ├─ service/                  # AuthService、RoleCatalog、RoleService、MeetingService、ResponderSelector、SummaryService、Prompt 相关、AppBootstrap、AppServices
    │  ├─ llm/                      # LlmClient 接口、HttpLlmClient、MockLlmClient、FallbackLlmClient、LlmClientFactory、PromptBuilder、OutputGuard
-   │  ├─ voice/                    # VoiceService/VoiceInputSession 接口、DoubaoVoiceService（Realtime/SAUC ASR + TTS 3.0/V1）、FileVoiceService、AudioPlayer、MicrophoneCapture、SaucProtocol、PcmAudio、VoiceServiceFactory
+   │  ├─ voice/                    # VoiceService/VoiceInputSession 接口、DoubaoVoiceService（Realtime/SAUC ASR + TTS 2.0/3.0/V1）、FileVoiceService、AudioPlayer、MicrophoneCapture、SaucProtocol、PcmAudio、VoiceServiceFactory
    │  └─ ui/                       # Swing 界面：MainFrame、LoginPanel、RoleSelectPanel、AppShellPanel、MeetingSetupPanel、MeetingPanel、HistoryPanel、SummaryDialog、MeetingDetailView、Theme、UiComponents、HtmlUtil
-   └─ test/java/com/simmeeting/    # JUnit 5 测试（39 个）
+   └─ test/java/com/simmeeting/    # JUnit 5 测试（43 个）
 ```
 
 ### 5.1 面向对象与技术点对应
@@ -317,17 +325,18 @@ SimMeeting/
 mvn test
 ```
 
-当前共 **39 个 JUnit 5 测试**，全部通过，覆盖：
+当前共 **43 个 JUnit 5 测试**，全部通过，覆盖：
 
 - `AuthServiceTest`：演示账号、PBKDF2 加盐哈希、密码规则、用户名唯一（忽略大小写）、错误提示、重启后登录。
-- `RoleCatalogTest`：7 个角色完整字段、唯一编号/姓名、7 个不同 TTS 音色、编号/数字/姓名/岗位解析、只读集合。
+- `RoleCatalogTest`：7 个角色完整字段、唯一编号/姓名、7 个不同 TTS 2.0/3.0/V1 音色、编号/数字/姓名/岗位解析、只读集合。
 - `PromptAndMockLlmTest`：提示词包含角色设定、项目背景、会议议题、最近 6 条对话、用户当前角色、“只输出该角色的一段发言”；7 个角色 Mock 回复互不相同且长度合理；分歧语句必含明确不同意见；`OutputGuard` 防泄露。
 - `HttpLlmClientTest`：本地 `HttpServer` 模拟 DeepSeek 接口——成功请求结构、401 不重试、429 重试一次后成功、5xx 重试一次后失败、超时、非法 JSON/提示词泄露拦截、降级封装、Factory 模式选择。
-- `MeetingServiceTest`：离线完整 8 轮会议与保存文件、@ 优先、禁止 @ 自己、按顺序轮换与冲突搭档、角色切换记录、提前结束仍走完纪要、三类模板结论不同、LLM 失败兜底不崩溃、空输入/超长输入/第 9 轮拦截、语音输入记录为 `VOICE`。
+- `MeetingServiceTest`：离线完整 8 轮会议与保存文件、@ 优先、禁止 @ 自己、按顺序轮换与冲突搭档、角色切换记录、提前结束仍走完纪要、三类模板结论不同、LLM 失败兜底不崩溃、空输入/超长输入/第 9 轮拦截、语音输入记录为 `VOICE`、AI 语音回复记为 `VOICE` 及语音播报异常时回退 `TEXT`。
 - `RepositoryTest`：会议 JSON/TXT 往返、文件名规则、重复秒后缀、草稿清理、损坏会议文件跳过、只读/路径错误转换为 `StorageException`、用户仓储读写与大小写不敏感唯一性。
-- `VoiceAndConfigTest`：文件语音读取模拟文本、WAV 生成、PCM/WAV 头校验、SAUC 二进制协议帧构造与解析（首包/音频/正负序列/服务端响应/错误帧）、配置默认值/覆盖/非法值回退、VoiceServiceFactory 在云端/旧版/缺凭据/强制文件模式下的选择。
+- `VoiceAndConfigTest`：文件语音读取模拟文本、WAV 生成、PCM/WAV 头校验、SAUC 二进制协议帧构造与解析（首包/音频/正负序列/服务端响应/错误帧）、配置默认值/覆盖/非法值回退、VoiceServiceFactory 在 2.0/3.0/旧版/缺凭据/强制文件模式下的选择。
+- `DoubaoTtsV2Test`：本地 `HttpServer` 模拟 TTS 2.0 接口——校验 `X-Api-Key`/`X-Api-Resource-Id: seed-tts-2.0`/`speaker`/PCM 参数、多段 Base64 音频拼接、流内错误码提示、HTTP 403 错误信息提取。
 
-UI 与真实外部 API（DeepSeek / 豆包）的联调需要真实密钥、麦克风与网络，因此不在自动化单元测试中直接调用；可用 `config.properties` 接入后按下方清单人工验证。
+> 真实外部 API 联调记录（2026-12-22）：DeepSeek `deepseek-flash` 单轮与完整 8 轮会议通过；豆包流式语音识别 2.0（`seed-asr-realtime-2.0`）使用中文语音样本（Windows SAPI 生成 WAV 后转为 16k PCM）验证 partial/completed 通过；豆包语音合成 2.0（`seed-tts-2.0`）7 个默认音色均成功返回 PCM，且 `AudioPlayer` 播放路径成功。真实 API 调用仍不放入自动化测试，避免消耗账户额度。
 
 ---
 
@@ -342,8 +351,9 @@ UI 与真实外部 API（DeepSeek / 豆包）的联调需要真实密钥、麦�
 | DeepSeek 返回 429 / 超时 | 限流、余额不足或网络不通；稍后重试或检查余额。开启 `fallbackToMock=true` 时会议不会中断。 |
 | 找不到 config.properties | 文件必须放在项目根目录（与 `run.bat` 同级，或 `simmeeting.home` 指定目录）；也可以使用环境变量。 |
 | 语音发言失败 | 未配置完整豆包凭据时会使用文件语音（读取 `data/voice/mock_transcript.txt`）；使用豆包时检查 `doubao.apiKey` 或 `appId/accessToken`、`asr.mode`、麦克风权限与是否被其他程序占用。 |
-| 语音播报失败/没有声音 | 检查音频输出设备；豆包 TTS 失败时常见原因是音色未开通/未授权、凭据与 `tts.mode` 不匹配或额度不足。失败会自动保留文字回复。 |
-| 豆包提示 `voice_type`/音色不存在 | 用控制台已开通音色覆盖 `doubao.voice.R01`–`R07`；V1 与 TTS 3.0 的音色 ID 不通用。 |
+| 语音播报失败/没有声音 | 检查音频输出设备；豆包 TTS 失败时常见原因是当前项目未开通所选 TTS 模式、音色与 `tts.mode` 不匹配（2.0 用 `*_uranus_bigtts`，3.0 用 `multi_*_v3_uranus_bigtts`）或额度不足。失败会自动保留文字回复。 |
+| 豆包提示 `requested resource not granted` 或 `resource ID is mismatched` | `not granted`：到豆包语音控制台左上角切换到 API Key 所属项目，在“开通管理”中开通对应模型（“语音合成 2.0”对应 `doubao.tts.mode=v2`，“语音合成 3.0”对应 `v3`），并确认 `doubao.tts.v2ResourceId=seed-tts-2.0`；`mismatched`：音色 ID 与当前 TTS 版本不匹配，用控制台已开通音色覆盖 `doubao.voice.R01`–`R07`。 |
+| 豆包提示 `voice_type`/音色不存在 | 用控制台已开通音色覆盖 `doubao.voice.R01`–`R07`；V1、TTS 2.0 与 TTS 3.0 的音色 ID 不通用。 |
 | 旧版 SAUC 鉴权失败 | 确认 `doubao.asr.mode=sauc`、`doubao.appId` + `doubao.accessToken` 或 `doubao.apiKey`、`doubao.asr.auth=auto`、`doubao.asr.resourceId`（旧模型 1.0 用 `volc.bigasr.sauc.duration`/`concurrent`，新模型 2.0 用 `volc.seedasr.sauc.*`）。 |
 | 历史会议里的旧草稿 | 结束会议后草稿会自动清理；中途离开/退出的会议只保留在 `data/meetings/drafts/`，不会出现在历史列表。 |
 | 修改记录格式/清空数据 | 关闭程序后删除 `data/` 再启动即可；演示账号会重新生成。**注意这会删除全部本地用户与会议记录。** |

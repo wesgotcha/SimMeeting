@@ -51,16 +51,19 @@ public final class VoiceServiceFactory {
                 missing.append("实时识别需要 doubao.apiKey");
             }
         }
-        boolean ttsOk = "v1".equals(config.ttsMode())
-                ? config.hasDoubaoV1TtsAuth() : config.hasDoubaoV3TtsAuth();
+        String ttsMode = config.ttsMode();
+        boolean ttsOk = "v1".equals(ttsMode) ? config.hasDoubaoV1TtsAuth()
+                : "v3".equals(ttsMode) ? config.hasDoubaoV3TtsAuth() : config.hasDoubaoV2TtsAuth();
         if (!ttsOk) {
             if (missing.length() > 0) {
                 missing.append("；");
             }
-            if ("v1".equals(config.ttsMode())) {
+            if ("v1".equals(ttsMode)) {
                 missing.append("TTS V1 需要 doubao.appId + doubao.accessToken");
-            } else {
+            } else if ("v3".equals(ttsMode)) {
                 missing.append("TTS 3.0 需要 doubao.apiKey");
+            } else {
+                missing.append("TTS 2.0 需要 doubao.apiKey");
             }
         }
         return missing.length() == 0 ? "未知凭据缺失" : missing.toString();
