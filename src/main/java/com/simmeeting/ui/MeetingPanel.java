@@ -555,6 +555,10 @@ public class MeetingPanel extends JPanel {
     }
 
     private void addChatComponent(Component component) {
+        if (component instanceof JComponent jc) {
+            Dimension pref = jc.getPreferredSize();
+            jc.setMaximumSize(new Dimension(Integer.MAX_VALUE, pref.height));
+        }
         int insertAt = Math.max(0, chatList.getComponentCount() - 1);
         chatList.add(component, insertAt);
         scrollToBottom();
