@@ -101,6 +101,8 @@ public class MeetingPanel extends JPanel {
     private Timer playbackWaitTimer;
     private Timer aiDisplayTimer;
     private final java.util.ArrayDeque<UiEvent> pendingAiEvents = new java.util.ArrayDeque<>();
+    private final java.util.ArrayDeque<UiEvent> pendingVoiceBubbles = new java.util.ArrayDeque<>();
+    private int voiceStartTokens;
     private long lastAiDisplayAt;
 
     public MeetingPanel(AppServices services, Meeting meeting, Listener listener) {
@@ -182,7 +184,13 @@ public class MeetingPanel extends JPanel {
             protected void process(List<UiEvent> chunks) {
                 for (UiEvent event : chunks) {
                     switch (event.kind()) {
-                        case EV_AI -> enqueueAiEvent(event);
+                        case EV_AI -> {
+                            if (event.message().getType() == MessageType.VOICE) {
+                                enqueueVoiceBubble(event);
+                            } else {
+                                enqueueAiEvent(event);
+                            }
+                        }
                         case EV_NOTICE -> appendSystemPill(event.notice());
                         default -> {
                         }
@@ -247,7 +255,8 @@ public class MeetingPanel extends JPanel {
             return MessageType.TEXT;
         }
         try {
-            services.voiceService().speak(content, aiRole);
+            services.voiceService().speak(content, aiRole,
+                    () -> SwingUtilities.invokeLater(this::onVoiceClipStarted));
             return MessageType.VOICE;
         } catch (VoiceException e) {
             noticeSink.accept("语音播报失败：" + e.getDisplayMessage());
@@ -302,8 +311,55 @@ public class MeetingPanel extends JPanel {
         scheduleNextAiEvent();
     }
 
+    /**
+     * VOICE 气泡必须等到对应音频真正开始播放时才显示，避免 LLM/TTS 预取快于播放导致下一位文字抢跑。
+     */
+    private void enqueueVoiceBubble(UiEvent event) {
+        if (disposed) {
+            return;
+        }
+        pendingVoiceBubbles.addLast(event);
+        if (voiceStartTokens > 0) {
+            voiceStartTokens--;
+            showVoiceBubble(pendingVoiceBubbles.pollFirst());
+        }
+    }
+
+    private void onVoiceClipStarted() {
+        if (disposed) {
+            return;
+        }
+        if (!pendingVoiceBubbles.isEmpty()) {
+            showVoiceBubble(pendingVoiceBubbles.pollFirst());
+        } else {
+            voiceStartTokens++;
+        }
+    }
+
+    private void showVoiceBubble(UiEvent event) {
+        if (disposed || event == null) {
+            return;
+        }
+        clearPending();
+        lastAiDisplayAt = System.currentTimeMillis();
+        appendBubble(event.message());
+        updateHeader();
+    }
+
     private void scheduleNextAiEvent() {
         if (disposed || pendingAiEvents.isEmpty() || aiDisplayTimer != null) {
+            return;
+        }
+        if (services.voiceService().isSpeaking()) {
+            if (pendingPanel == null) {
+                showPending("下一位 AI 正在准备发言…");
+            }
+            aiDisplayTimer = new Timer(150, e -> {
+                aiDisplayTimer = null;
+                scheduleNextAiEvent();
+            });
+            aiDisplayTimer.setRepeats(false);
+            aiDisplayTimer.start();
             return;
         }
         long elapsed = lastAiDisplayAt == 0 ? Long.MAX_VALUE : System.currentTimeMillis() - lastAiDisplayAt;
@@ -341,7 +397,7 @@ public class MeetingPanel extends JPanel {
     }
 
     private boolean hasPendingAiEvents() {
-        return !pendingAiEvents.isEmpty() || aiDisplayTimer != null;
+        return !pendingAiEvents.isEmpty() || !pendingVoiceBubbles.isEmpty() || aiDisplayTimer != null;
     }
 
     // ------------------------------------------------------------------ header
@@ -691,7 +747,13 @@ public class MeetingPanel extends JPanel {
                             clearPending();
                             appendBubble(event.message());
                         }
-                        case EV_AI -> enqueueAiEvent(event);
+                        case EV_AI -> {
+                            if (event.message().getType() == MessageType.VOICE) {
+                                enqueueVoiceBubble(event);
+                            } else {
+                                enqueueAiEvent(event);
+                            }
+                        }
                         case EV_NOTICE -> appendSystemPill(event.notice());
                         default -> {
                         }
@@ -1035,6 +1097,8 @@ public class MeetingPanel extends JPanel {
             aiDisplayTimer = null;
         }
         pendingAiEvents.clear();
+        pendingVoiceBubbles.clear();
+        voiceStartTokens = 0;
         busy = false;
         VoiceInputSession session = activeSession;
         activeSession = null;

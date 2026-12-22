@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -36,16 +37,20 @@ class AudioPlayerTest {
         try {
             byte[] pcm1 = {(byte) 0x11, 0x22, (byte) 0x33, 0x44};
             byte[] pcm2 = {0x51, 0x62, 0x73, (byte) 0x84};
-            player.playPcm(pcm1, RATE);
+            AtomicInteger started1 = new AtomicInteger();
+            AtomicInteger started2 = new AtomicInteger();
+            player.playPcm(pcm1, RATE, started1::incrementAndGet);
             assertTrue(player.isSpeaking());
             assertTrue(lines.firstDrainEntered.await(3, TimeUnit.SECONDS), "第一段应进入播放/排空阶段");
             assertEquals(1, lines.lines.size(), "第一段播放时应已打开一条输出线");
+            assertEquals(1, started1.get(), "第一段开始播放时应回调一次");
 
-            player.playPcm(pcm2, RATE);
+            player.playPcm(pcm2, RATE, started2::incrementAndGet);
             Thread.sleep(180);
             assertEquals(1, lines.lines.size(), "第二段应排队等待，不应在第一段播完前打开新输出线");
             assertFalse(lines.events.contains("close-1"), "第二段不得关闭/打断第一段");
             assertFalse(lines.events.contains("start-2"), "第二段不得提前开始");
+            assertEquals(0, started2.get(), "第二段气泡回调应在第二段真正开始播放时才触发");
 
             FakeLine first = lines.lines.get(0);
             byte[] expectedFirst = concat(new byte[LEAD_BYTES], pcm1, new byte[GAP_BYTES]);
@@ -55,6 +60,8 @@ class AudioPlayerTest {
             waitUntil(() -> !player.isSpeaking(), 4000);
             assertFalse(player.isSpeaking());
             assertEquals(2, lines.lines.size(), "第一段结束后第二段才打开输出线");
+            assertEquals(1, started1.get());
+            assertEquals(1, started2.get(), "第二段开始播放后回调一次");
 
             FakeLine second = lines.lines.get(1);
             byte[] expectedSecond = concat(new byte[LEAD_BYTES], pcm2, new byte[GAP_BYTES]);
@@ -80,15 +87,19 @@ class AudioPlayerTest {
         try {
             byte[] pcm1 = {1, 2, 3, 4};
             byte[] pcm2 = {9, 8, 7, 6};
-            player.playPcm(pcm1, RATE);
+            AtomicInteger started1 = new AtomicInteger();
+            AtomicInteger started2 = new AtomicInteger();
+            player.playPcm(pcm1, RATE, started1::incrementAndGet);
             assertTrue(lines.firstDrainEntered.await(3, TimeUnit.SECONDS));
+            assertEquals(1, started1.get());
 
-            player.playPcm(pcm2, RATE);
+            player.playPcm(pcm2, RATE, started2::incrementAndGet);
             assertTrue(player.isSpeaking());
             player.stopPlayback();
 
             waitUntil(() -> !player.isSpeaking(), 4000);
             assertFalse(player.isSpeaking(), "停止后排队条目应快速跳过");
+            assertEquals(0, started2.get(), "被取消的排队音频不应触发开始播放回调");
             assertEquals(1, lines.lines.size(), "被停止的排队音频不应再打开新输出线");
             assertTrue(lines.lines.get(0).closed.get(), "当前输出线应被关闭");
             byte[] all = lines.lines.get(0).bytes.toByteArray();

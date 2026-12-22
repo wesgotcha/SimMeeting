@@ -98,7 +98,7 @@ public class FileVoiceService implements VoiceService {
     }
 
     @Override
-    public void speak(String text, Role role) throws VoiceException {
+    public void speak(String text, Role role, Runnable onPlaybackStart) throws VoiceException {
         String roleId = role == null ? "R00" : role.getId();
         byte[] pcm = PcmAudio.tonePcm(new int[]{523, 659, 784}, 180, 0.18);
         byte[] wav = PcmAudio.wrapWav(pcm, PcmAudio.SAMPLE_RATE);
@@ -112,7 +112,9 @@ public class FileVoiceService implements VoiceService {
                     + "。请检查 data 目录写权限；AI 回复仍会以文字显示，可继续会议。", e);
         }
         if (enablePlayback) {
-            player.playPcm(pcm, PcmAudio.SAMPLE_RATE);
+            player.playPcm(pcm, PcmAudio.SAMPLE_RATE, onPlaybackStart);
+        } else if (onPlaybackStart != null) {
+            onPlaybackStart.run();
         }
     }
 

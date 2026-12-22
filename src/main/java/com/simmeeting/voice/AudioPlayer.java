@@ -63,6 +63,14 @@ final class AudioPlayer implements AutoCloseable {
     }
 
     void playPcm(byte[] pcm, int sampleRate) throws VoiceException {
+        playPcm(pcm, sampleRate, null);
+    }
+
+    /**
+     * @param onPlaybackStart 音频真正开始播放（输出线已启动）时在音频线程回调一次；
+     *                        音频排队前被取消时不回调，打开输出线失败但条目仍有效时也会回调以显示文字。
+     */
+    void playPcm(byte[] pcm, int sampleRate, Runnable onPlaybackStart) throws VoiceException {
         if (pcm == null || pcm.length == 0) {
             throw new VoiceException("语音播放失败：合成得到的音频为空。请重试一次；若仍失败，将保留文字回复继续会议。");
         }
@@ -90,8 +98,9 @@ final class AudioPlayer implements AutoCloseable {
             pending.incrementAndGet();
         }
         final SourceDataLine lineForClip = preopened;
+        final Runnable startCallback = onPlaybackStart;
         try {
-            executor.submit(() -> playClip(pcm, sampleRate, token, lineForClip));
+            executor.submit(() -> playClip(pcm, sampleRate, token, lineForClip, startCallback));
         } catch (RuntimeException e) {
             pending.decrementAndGet();
             closeQuietly(lineForClip);
@@ -127,8 +136,10 @@ final class AudioPlayer implements AutoCloseable {
         executor.shutdownNow();
     }
 
-    private void playClip(byte[] pcm, int sampleRate, long token, SourceDataLine preopened) {
+    private void playClip(byte[] pcm, int sampleRate, long token, SourceDataLine preopened,
+                          Runnable onPlaybackStart) {
         SourceDataLine line = preopened;
+        boolean startNotified = false;
         try {
             if (closed || token != generation.get()) {
                 return;
@@ -149,6 +160,8 @@ final class AudioPlayer implements AutoCloseable {
                 return;
             }
             line.start();
+            startNotified = true;
+            fireStart(onPlaybackStart);
             writeFully(line, pcm, token);
             if (token != generation.get() || closed) {
                 return;
@@ -161,6 +174,9 @@ final class AudioPlayer implements AutoCloseable {
         } catch (VoiceException | RuntimeException ignored) {
             // 单条播放失败或播放中被 stopPlayback 关闭时静默结束，不打断后续条目
         } finally {
+            if (!startNotified && onPlaybackStart != null && !closed && token == generation.get()) {
+                fireStart(onPlaybackStart);
+            }
             closeQuietly(line);
             synchronized (lineLock) {
                 if (currentLine == line) {
@@ -168,6 +184,17 @@ final class AudioPlayer implements AutoCloseable {
                 }
             }
             pending.decrementAndGet();
+        }
+    }
+
+    private static void fireStart(Runnable callback) {
+        if (callback == null) {
+            return;
+        }
+        try {
+            callback.run();
+        } catch (RuntimeException ignored) {
+            // 回调用于界面显示，异常不影响音频播放
         }
     }
 

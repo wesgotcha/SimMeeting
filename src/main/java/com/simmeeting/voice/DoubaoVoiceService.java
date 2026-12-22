@@ -84,7 +84,7 @@ public class DoubaoVoiceService implements VoiceService {
     }
 
     @Override
-    public void speak(String text, Role role) throws VoiceException {
+    public void speak(String text, Role role, Runnable onPlaybackStart) throws VoiceException {
         if (text == null || text.isBlank()) {
             throw new VoiceException("语音合成文本为空，无法播报。请继续以文字方式查看回复。");
         }
@@ -99,7 +99,7 @@ public class DoubaoVoiceService implements VoiceService {
         }
         byte[] pcm = "v1".equals(mode) ? synthesizeV1(text, voiceId)
                 : "v3".equals(mode) ? synthesizeV3(text, voiceId) : synthesizeV2(text, voiceId);
-        audioPlayer.playPcm(pcm, SAMPLE_RATE);
+        audioPlayer.playPcm(pcm, SAMPLE_RATE, onPlaybackStart);
     }
 
     // ---------------------------------------------------------------------
