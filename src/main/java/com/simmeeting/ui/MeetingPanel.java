@@ -211,14 +211,16 @@ public class MeetingPanel extends JPanel {
                         busy = false;
                         updateHeader();
                         updateControls();
+                        scrollToBottom();
                         if (!meeting.isFinished()) {
                             appendSystemPill("按预设出场顺序，现在轮到你（" + currentRole.getShortLabel()
                                     + "）发言。");
                         }
                     };
-                    if (services.voiceService().isSpeaking() || hasPendingAiEvents()) {
-                        showPending(services.voiceService().isSpeaking()
-                                ? "AI 正在语音播报，请稍候…" : "下一位 AI 正在准备发言…");
+                    if (services.voiceService().isSpeaking()) {
+                        showPending("AI 正在语音播报，请稍候…");
+                        waitUntilIdleThen(finish);
+                    } else if (hasPendingAiEvents()) {
                         waitUntilIdleThen(finish);
                     } else {
                         finish.run();
@@ -351,9 +353,6 @@ public class MeetingPanel extends JPanel {
             return;
         }
         if (services.voiceService().isSpeaking()) {
-            if (pendingPanel == null) {
-                showPending("下一位 AI 正在准备发言…");
-            }
             aiDisplayTimer = new Timer(150, e -> {
                 aiDisplayTimer = null;
                 scheduleNextAiEvent();
@@ -367,9 +366,6 @@ public class MeetingPanel extends JPanel {
         if (wait <= 0) {
             showNextAiEvent();
             return;
-        }
-        if (pendingPanel == null) {
-            showPending("下一位 AI 正在准备发言…");
         }
         aiDisplayTimer = new Timer((int) wait, e -> {
             aiDisplayTimer = null;
@@ -548,12 +544,24 @@ public class MeetingPanel extends JPanel {
     }
 
     private void scrollToBottom() {
-        SwingUtilities.invokeLater(() -> {
+        Runnable scroll = () -> {
             chatList.revalidate();
-            chatList.repaint();
+            // 同步触发布局，让滚动条最大值按新气泡高度更新后再滚到底；
+            // 再排一次 invokeLater 兜底处理延迟布局（高 DPI/大字体下尤其需要）。
+            chatScroll.validate();
             JScrollBar bar = chatScroll.getVerticalScrollBar();
             bar.setValue(bar.getMaximum());
-        });
+            chatScroll.getViewport().repaint();
+        };
+        if (SwingUtilities.isEventDispatchThread()) {
+            scroll.run();
+            SwingUtilities.invokeLater(scroll);
+        } else {
+            SwingUtilities.invokeLater(() -> {
+                scroll.run();
+                SwingUtilities.invokeLater(scroll);
+            });
+        }
     }
 
     private void addMessageComponent(Message message, boolean scroll) {
@@ -774,14 +782,16 @@ public class MeetingPanel extends JPanel {
                         busy = false;
                         updateHeader();
                         updateControls();
+                        scrollToBottom();
                         if (result.reachedTarget()) {
                             appendSystemPill("已完成目标轮数（" + result.round() + " / " + meeting.getTargetRounds()
                                     + "）。请点击“结束会议”或输入 /end 生成纪要并保存记录。");
                         }
                     };
-                    if (services.voiceService().isSpeaking() || hasPendingAiEvents()) {
-                        showPending(services.voiceService().isSpeaking()
-                                ? "AI 正在语音播报，请稍候…" : "下一位 AI 正在准备发言…");
+                    if (services.voiceService().isSpeaking()) {
+                        showPending("AI 正在语音播报，请稍候…");
+                        waitUntilIdleThen(finish);
+                    } else if (hasPendingAiEvents()) {
                         waitUntilIdleThen(finish);
                     } else {
                         finish.run();
