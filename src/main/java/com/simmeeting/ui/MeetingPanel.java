@@ -89,6 +89,7 @@ public class MeetingPanel extends JPanel {
     private final AppButton endButton = new AppButton("结束会议", ButtonKind.DANGER);
     private final JCheckBox autoSpeakBox = new JCheckBox("AI 语音播报");
     private final boolean initialVoiceBroadcast;
+    private final boolean useOnlineLlm;
     private final JLabel hintLabel = new JLabel();
     private final RoundedPanel voiceBanner = new RoundedPanel(new BorderLayout(), Theme.PRIMARY_LIGHT, null, 12);
     private final JLabel voiceBannerLabel = new JLabel();
@@ -107,14 +108,20 @@ public class MeetingPanel extends JPanel {
     private long lastAiDisplayAt;
 
     public MeetingPanel(AppServices services, Meeting meeting, Listener listener) {
-        this(services, meeting, services.voiceCloudActive(), listener);
+        this(services, meeting, services.voiceCloudActive(), services.llmOnlineConfigured(), listener);
     }
 
     public MeetingPanel(AppServices services, Meeting meeting, boolean voiceBroadcast, Listener listener) {
+        this(services, meeting, voiceBroadcast, services.llmOnlineConfigured(), listener);
+    }
+
+    public MeetingPanel(AppServices services, Meeting meeting, boolean voiceBroadcast, boolean useOnlineLlm,
+                        Listener listener) {
         this.services = services;
         this.meeting = meeting;
         this.listener = listener;
         this.initialVoiceBroadcast = voiceBroadcast;
+        this.useOnlineLlm = useOnlineLlm && services.llmOnlineConfigured();
         this.currentRole = services.roleService().findById(meeting.getUserRoleId())
                 .orElse(services.roleService().list().get(0));
 
@@ -163,7 +170,7 @@ public class MeetingPanel extends JPanel {
         new SwingWorker<OpeningResult, UiEvent>() {
             @Override
             protected OpeningResult doInBackground() throws Exception {
-                return services.meetingService().generateOpening(meeting, new TurnListener() {
+                return meetingService().generateOpening(meeting, new TurnListener() {
                     @Override
                     public void onUserMessage(Message message) {
                     }
@@ -252,6 +259,10 @@ public class MeetingPanel extends JPanel {
                 }
             }
         }.execute();
+    }
+
+    private MeetingService meetingService() {
+        return services.meetingService(useOnlineLlm);
     }
 
     /**
@@ -729,7 +740,7 @@ public class MeetingPanel extends JPanel {
         new SwingWorker<TurnResult, UiEvent>() {
             @Override
             protected TurnResult doInBackground() throws Exception {
-                return services.meetingService().processTurn(meeting, input, new TurnListener() {
+                return meetingService().processTurn(meeting, input, new TurnListener() {
                     @Override
                     public void onUserMessage(Message message) {
                         publish(new UiEvent(EV_USER, message, null, null));
@@ -855,7 +866,7 @@ public class MeetingPanel extends JPanel {
             return;
         }
         try {
-            RoleSwitchResult result = services.meetingService().applyRoleSwitch(meeting, target.getId());
+            RoleSwitchResult result = meetingService().applyRoleSwitch(meeting, target.getId());
             currentRole = result.toRole();
             updateHeader();
             updateControls();
@@ -910,7 +921,7 @@ public class MeetingPanel extends JPanel {
         new SwingWorker<Meeting, Void>() {
             @Override
             protected Meeting doInBackground() throws Exception {
-                return services.meetingService().finishMeeting(meeting);
+                return meetingService().finishMeeting(meeting);
             }
 
             @Override

@@ -62,7 +62,7 @@ chmod +x run.sh
    - 左侧查看 DeepSeek / 豆包 API Key 导入情况（已导入 / 未导入、来源、当前运行模式）与 3 种导入方式；需要时在密码遮罩输入框录入 Key 并点“保存 Key 并重新检测”，留空表示不修改且不回显已有 Key；
    - 右侧选择麦克风输入设备，点“测试输入（约 1.5 秒）”确认有电平；点“刷新设备”重新枚举；选择结果保存到 `config.properties` 的 `audio.inputDevice`；
    - 点击“进入新建会议”（未配置 Key 也可进入，自动使用 Mock 对话与离线文件语音）。进入主界面后，侧栏“会前自检”可随时再次打开。
-4. 在“新建会议”页选择会议模板与目标轮数（默认 8 轮），并可在“开始会议”按钮下方选择“AI 语音播报”开关（默认随在线语音启用，进入会议后仍可随时切换）；点击“开始会议”。系统会按模板的预设出场顺序自动让排在用户角色之前的 AI 角色依次做简短开场（第 0 轮、不占正式轮次）；开启“AI 语音播报”时开场白同样会合成并串行播报，全部播完后才提示“现在轮到你发言”并解锁输入；若你的角色排第一，则由你直接开场。
+4. 在“新建会议”页选择会议模板与目标轮数（默认 8 轮），并可在“开始会议”按钮下方设置“LLM 对话”开关（开启使用在线 DeepSeek，取消后本场强制使用 Mock 离线脚本、不发起 LLM 请求；未配置 Key 时自动禁用）和“AI 语音播报”开关（默认随在线语音启用，进入会议后仍可随时切换）；点击“开始会议”。系统会按模板的预设出场顺序自动让排在用户角色之前的 AI 角色依次做简短开场（第 0 轮、不占正式轮次）；开启“AI 语音播报”时开场白同样会合成并串行播报，全部播完后才提示“现在轮到你发言”并解锁输入；若你的角色排第一，则由你直接开场。
 5. 在输入框输入发言并回车。用户每发言一次，系统安排 **1–2 个 AI 角色**回应：
    - 写了 `@王工` 则优先由王工回应；`@周敏 @孙悦` 会由两位依次回应，第二位必须提出不同意见；
    - 没写 `@` 则按模板预设出场顺序（从用户之后的位置开始）轮换主回应者，并安排其“冲突搭档”提出不同意见；
@@ -309,7 +309,7 @@ SimMeeting/
    │  ├─ llm/                      # LlmClient 接口、HttpLlmClient、MockLlmClient、FallbackLlmClient、LlmClientFactory、PromptBuilder、OutputGuard
    │  ├─ voice/                    # VoiceService/VoiceInputSession 接口、DoubaoVoiceService（Realtime/SAUC ASR + TTS 2.0/3.0/V1）、FileVoiceService、AudioPlayer、MicrophoneCapture、AudioDevices（设备枚举与输入测试）、SaucProtocol、PcmAudio、VoiceServiceFactory
    │  └─ ui/                       # Swing 界面：MainFrame、LoginPanel、RoleSelectPanel、PreflightPanel（会前自检）、AppShellPanel、MeetingSetupPanel、MeetingPanel、HistoryPanel、SummaryDialog、MeetingDetailView、Theme、UiComponents、HtmlUtil
-   └─ test/java/com/simmeeting/    # JUnit 5 测试（59 个）
+   └─ test/java/com/simmeeting/    # JUnit 5 测试（60 个）
 ```
 
 ### 5.1 面向对象与技术点对应
@@ -348,7 +348,7 @@ SimMeeting/
 mvn test
 ```
 
-当前共 **59 个 JUnit 5 测试**，全部通过，覆盖：
+当前共 **60 个 JUnit 5 测试**，全部通过，覆盖：
 
 - `AuthServiceTest`：演示账号、PBKDF2 加盐哈希、密码规则、用户名唯一（忽略大小写）、错误提示、重启后登录。
 - `RoleCatalogTest`：7 个角色完整字段、唯一编号/姓名、7 个不同 TTS 2.0/3.0/V1 音色、编号/数字/姓名/岗位解析、只读集合。

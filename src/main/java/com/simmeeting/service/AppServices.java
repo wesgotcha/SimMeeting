@@ -5,6 +5,7 @@ import com.simmeeting.config.AppPaths;
 import com.simmeeting.exception.StorageException;
 import com.simmeeting.exception.TeamSimException;
 import com.simmeeting.llm.LlmClientFactory;
+import com.simmeeting.llm.MockLlmClient;
 import com.simmeeting.repository.MeetingRepository;
 import com.simmeeting.repository.UserRepository;
 import com.simmeeting.voice.VoiceService;
@@ -22,6 +23,7 @@ public class AppServices {
     private final RoleService roleService;
     private volatile AppConfig config;
     private volatile MeetingService meetingService;
+    private final MeetingService mockMeetingService;
     private volatile VoiceService voiceService;
     private volatile String llmDisplayName;
     private volatile String llmStatusNote;
@@ -40,6 +42,7 @@ public class AppServices {
         this.authService = authService;
         this.roleService = roleService;
         this.meetingService = meetingService;
+        this.mockMeetingService = new MeetingService(new MockLlmClient(), roleService, meetingRepository);
         this.voiceService = voiceRuntime.service();
         this.llmDisplayName = llmRuntime.displayName();
         this.llmStatusNote = llmRuntime.statusNote();
@@ -107,6 +110,13 @@ public class AppServices {
 
     public MeetingService meetingService() {
         return meetingService;
+    }
+
+    /**
+     * useOnlineLlm=false 时强制使用 Mock 离线会议服务，不发起任何 LLM 网络请求。
+     */
+    public MeetingService meetingService(boolean useOnlineLlm) {
+        return useOnlineLlm ? meetingService : mockMeetingService;
     }
 
     public VoiceService voiceService() {

@@ -32,19 +32,21 @@ import java.util.function.Consumer;
  * 新建会议页：3 类会议模板 + 议题/轮数设置。
  */
 public class MeetingSetupPanel extends JPanel {
-    public record StartRequest(MeetingTemplate template, String topic, int rounds, boolean voiceBroadcast) {
+    public record StartRequest(MeetingTemplate template, String topic, int rounds, boolean voiceBroadcast,
+                               boolean llmEnabled) {
     }
 
     private final List<TemplateCard> cards = new ArrayList<>();
     private final JTextField topicField = new JTextField();
     private final JComboBox<Integer> roundsBox = new JComboBox<>(new Integer[]{8, 9, 10});
     private final JCheckBox voiceBroadcastBox = new JCheckBox("AI 语音播报");
+    private final JCheckBox llmEnabledBox = new JCheckBox("LLM 对话");
     private MeetingTemplate selected;
 
     public MeetingSetupPanel(AppServices services, Consumer<StartRequest> onStart) {
         setLayout(new BorderLayout());
         setBackground(Theme.BG);
-        setBorder(BorderFactory.createEmptyBorder(24, 28, 22, 28));
+        setBorder(BorderFactory.createEmptyBorder(20, 28, 16, 28));
 
         JPanel heading = new JPanel();
         heading.setOpaque(false);
@@ -60,7 +62,7 @@ public class MeetingSetupPanel extends JPanel {
         heading.add(title);
         heading.add(Box.createVerticalStrut(6));
         heading.add(sub);
-        heading.add(Box.createVerticalStrut(16));
+        heading.add(Box.createVerticalStrut(10));
         add(heading, BorderLayout.NORTH);
 
         JPanel cardRow = new JPanel(new GridLayout(1, 3, 16, 0));
@@ -127,7 +129,8 @@ public class MeetingSetupPanel extends JPanel {
         start.setMaximumSize(new Dimension(150, 44));
         start.setAlignmentY(Component.BOTTOM_ALIGNMENT);
         start.addActionListener(e -> onStart.accept(new StartRequest(selected, topicField.getText(),
-                roundsBox.getSelectedItem() instanceof Integer i ? i : 8, voiceBroadcastBox.isSelected())));
+                roundsBox.getSelectedItem() instanceof Integer i ? i : 8, voiceBroadcastBox.isSelected(),
+                llmEnabledBox.isSelected() && llmEnabledBox.isEnabled())));
         JPanel startHolder = new JPanel(new BorderLayout());
         startHolder.setOpaque(false);
         startHolder.setBorder(BorderFactory.createEmptyBorder(22, 0, 0, 0));
@@ -136,6 +139,31 @@ public class MeetingSetupPanel extends JPanel {
         right.add(startHolder);
         mainRow.add(right, BorderLayout.EAST);
         panel.add(mainRow, BorderLayout.CENTER);
+
+        JPanel toggles = new JPanel();
+        toggles.setOpaque(false);
+        toggles.setLayout(new BoxLayout(toggles, BoxLayout.Y_AXIS));
+
+        boolean llmOnline = services.llmOnlineConfigured();
+        llmEnabledBox.setOpaque(false);
+        llmEnabledBox.setFont(Theme.font(13, Font.BOLD));
+        llmEnabledBox.setForeground(Theme.PRIMARY);
+        llmEnabledBox.setFocusPainted(false);
+        llmEnabledBox.setSelected(llmOnline);
+        llmEnabledBox.setEnabled(llmOnline);
+        llmEnabledBox.setToolTipText(llmOnline
+                ? "开启后由在线 LLM 生成开场白与 AI 回应（会消耗 API 额度）；取消勾选则本场使用 Mock 离线脚本。"
+                : "尚未配置在线 LLM API Key，本场将使用 Mock 离线对话。");
+        JLabel llmHint = new JLabel(llmOnline
+                ? "开场白与 AI 回应由在线 LLM 生成（" + services.llmDisplayName() + "）；取消勾选则使用 Mock 离线脚本，不发起 LLM 请求。"
+                : "未配置在线 LLM API Key，本场使用 Mock 离线对话；可在“会前自检”页录入 Key。");
+        llmHint.setFont(Theme.font(12, Font.PLAIN));
+        llmHint.setForeground(Theme.MUTED);
+        JPanel llmRow = new JPanel(new BorderLayout(12, 0));
+        llmRow.setOpaque(false);
+        llmRow.add(llmEnabledBox, BorderLayout.WEST);
+        llmRow.add(llmHint, BorderLayout.CENTER);
+        llmRow.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         JPanel voiceRow = new JPanel(new BorderLayout(12, 0));
         voiceRow.setOpaque(false);
@@ -153,7 +181,12 @@ public class MeetingSetupPanel extends JPanel {
         voiceHint.setForeground(Theme.MUTED);
         voiceRow.add(voiceBroadcastBox, BorderLayout.WEST);
         voiceRow.add(voiceHint, BorderLayout.CENTER);
-        panel.add(voiceRow, BorderLayout.SOUTH);
+        voiceRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        toggles.add(llmRow);
+        toggles.add(Box.createVerticalStrut(4));
+        toggles.add(voiceRow);
+        panel.add(toggles, BorderLayout.SOUTH);
         return panel;
     }
 
@@ -177,7 +210,7 @@ public class MeetingSetupPanel extends JPanel {
         TemplateCard(MeetingTemplate template) {
             super(new BorderLayout(0, 10), Theme.SURFACE, Theme.BORDER, 16);
             this.template = template;
-            setBorder(BorderFactory.createEmptyBorder(18, 18, 16, 18));
+            setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
             JPanel top = new JPanel(new BorderLayout());
@@ -204,14 +237,14 @@ public class MeetingSetupPanel extends JPanel {
             desc.setFont(Theme.font(13, Font.PLAIN));
             desc.setAlignmentX(Component.LEFT_ALIGNMENT);
             body.add(desc);
-            body.add(Box.createVerticalStrut(12));
+            body.add(Box.createVerticalStrut(8));
 
             JLabel agendaTitle = new JLabel("建议议程");
             agendaTitle.setFont(Theme.font(12, Font.BOLD));
             agendaTitle.setForeground(Theme.PRIMARY);
             agendaTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
             body.add(agendaTitle);
-            body.add(Box.createVerticalStrut(5));
+            body.add(Box.createVerticalStrut(3));
 
             StringBuilder agenda = new StringBuilder();
             int idx = 1;
@@ -228,7 +261,7 @@ public class MeetingSetupPanel extends JPanel {
             pick.setFont(Theme.font(12, Font.BOLD));
             pick.setForeground(Theme.PRIMARY);
             pick.setAlignmentX(Component.LEFT_ALIGNMENT);
-            pick.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+            pick.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
             body.add(pick);
             add(body, BorderLayout.CENTER);
 
