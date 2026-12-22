@@ -1,0 +1,16 @@
+# Maven build output
+target/
+
+# Runtime data (users, meetings, generated voice files)
+data/
+
+# Local secrets: never commit real API keys
+config.properties
+*.local.properties
+
+# Logs and IDE files
+*.log
+.idea/
+*.iml
+.vscode/
+.DS_Store
