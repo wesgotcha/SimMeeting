@@ -36,6 +36,7 @@ import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
+import javax.swing.Timer;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -50,6 +51,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
@@ -66,6 +68,7 @@ public class MeetingPanel extends JPanel {
     private static final int EV_USER = 1;
     private static final int EV_AI = 2;
     private static final int EV_NOTICE = 3;
+    private static final int AI_SPEAKER_DELAY_MS = 1100;
 
     private record UiEvent(int kind, Message message, Role role, String notice) {
     }
@@ -93,7 +96,12 @@ public class MeetingPanel extends JPanel {
     private JPanel pendingPanel;
     private boolean busy;
     private boolean recording;
+    private boolean disposed;
     private VoiceInputSession activeSession;
+    private Timer playbackWaitTimer;
+    private Timer aiDisplayTimer;
+    private final java.util.ArrayDeque<UiEvent> pendingAiEvents = new java.util.ArrayDeque<>();
+    private long lastAiDisplayAt;
 
     public MeetingPanel(AppServices services, Meeting meeting, Listener listener) {
         this.services = services;
@@ -135,18 +143,27 @@ public class MeetingPanel extends JPanel {
     }
 
     /**
-     * 按模板预设出场顺序，让排在用户角色之前的 AI 角色异步完成开场发言；期间禁用输入。
+     * 按模板预设出场顺序，让排在用户角色之前的 AI 角色异步完成开场发言；开启语音播报时同样串行播报。
+     * 期间禁用输入，直到所有开场语音播报完毕才提示轮到用户。
      */
     private void startOpening() {
+        final boolean speakEnabled = autoSpeakBox.isSelected();
         busy = true;
         updateControls();
-        showPending("正在按预设出场顺序邀请 AI 角色开场…");
+        showPending(speakEnabled ? "正在按预设出场顺序邀请 AI 角色开场（含语音合成）…"
+                : "正在按预设出场顺序邀请 AI 角色开场…");
         new SwingWorker<OpeningResult, UiEvent>() {
             @Override
             protected OpeningResult doInBackground() throws Exception {
                 return services.meetingService().generateOpening(meeting, new TurnListener() {
                     @Override
                     public void onUserMessage(Message message) {
+                    }
+
+                    @Override
+                    public MessageType chooseAiDeliveryType(Role aiRole, String content, int round) {
+                        return chooseAiDelivery(aiRole, content, speakEnabled,
+                                notice -> publish(new UiEvent(EV_NOTICE, null, null, notice)));
                     }
 
                     @Override
@@ -165,11 +182,7 @@ public class MeetingPanel extends JPanel {
             protected void process(List<UiEvent> chunks) {
                 for (UiEvent event : chunks) {
                     switch (event.kind()) {
-                        case EV_AI -> {
-                            clearPending();
-                            appendBubble(event.message());
-                            updateHeader();
-                        }
+                        case EV_AI -> enqueueAiEvent(event);
                         case EV_NOTICE -> appendSystemPill(event.notice());
                         default -> {
                         }
@@ -179,29 +192,156 @@ public class MeetingPanel extends JPanel {
 
             @Override
             protected void done() {
-                clearPending();
-                busy = false;
                 try {
                     get();
                     updateHeader();
-                    updateControls();
-                    if (!meeting.isFinished()) {
-                        appendSystemPill("按预设出场顺序，现在轮到你（" + currentRole.getShortLabel()
-                                + "）发言。");
+                    Runnable finish = () -> {
+                        if (disposed) {
+                            return;
+                        }
+                        clearPending();
+                        busy = false;
+                        updateHeader();
+                        updateControls();
+                        if (!meeting.isFinished()) {
+                            appendSystemPill("按预设出场顺序，现在轮到你（" + currentRole.getShortLabel()
+                                    + "）发言。");
+                        }
+                    };
+                    if (services.voiceService().isSpeaking() || hasPendingAiEvents()) {
+                        showPending(services.voiceService().isSpeaking()
+                                ? "AI 正在语音播报，请稍候…" : "下一位 AI 正在准备发言…");
+                        waitUntilIdleThen(finish);
+                    } else {
+                        finish.run();
                     }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    appendSystemPill("开场生成被中断。请重新新建会议，或稍后重试。");
-                    updateControls();
+                    if (!disposed) {
+                        clearPending();
+                        busy = false;
+                        appendSystemPill("开场生成被中断。请重新新建会议，或稍后重试。");
+                        updateControls();
+                    }
                 } catch (ExecutionException e) {
-                    Throwable cause = e.getCause() == null ? e : e.getCause();
-                    appendSystemPill(cause instanceof TeamSimException ts ? ts.getDisplayMessage()
-                            : "生成开场白失败：发生了未预期错误（" + cause.getClass().getSimpleName()
-                            + "）。可以结束会议重新新建，或改用文字继续。");
-                    updateControls();
+                    if (!disposed) {
+                        clearPending();
+                        busy = false;
+                        Throwable cause = e.getCause() == null ? e : e.getCause();
+                        appendSystemPill(cause instanceof TeamSimException ts ? ts.getDisplayMessage()
+                                : "生成开场白失败：发生了未预期错误（" + cause.getClass().getSimpleName()
+                                + "）。可以结束会议重新新建，或改用文字继续。");
+                        updateControls();
+                    }
                 }
             }
         }.execute();
+    }
+
+    /**
+     * 语音合成/播报开关在 EDT 上预先捕获后传入工作线程；
+     * 开启播报时只有 TTS 合成成功并进入播放队列后才返回 VOICE，失败则回退 TEXT 并给出提示。
+     */
+    private MessageType chooseAiDelivery(Role aiRole, String content, boolean speakEnabled, Consumer<String> noticeSink) {
+        if (!speakEnabled) {
+            return MessageType.TEXT;
+        }
+        try {
+            services.voiceService().speak(content, aiRole);
+            return MessageType.VOICE;
+        } catch (VoiceException e) {
+            noticeSink.accept("语音播报失败：" + e.getDisplayMessage());
+            return MessageType.TEXT;
+        } catch (RuntimeException e) {
+            noticeSink.accept("语音播报出现未预期异常（" + e.getClass().getSimpleName()
+                    + "），已保留文字回复并继续会议。");
+            return MessageType.TEXT;
+        }
+    }
+
+    private void waitUntilIdleThen(Runnable after) {
+        if (disposed) {
+            return;
+        }
+        if (playbackWaitTimer != null) {
+            playbackWaitTimer.stop();
+            playbackWaitTimer = null;
+        }
+        if (!services.voiceService().isSpeaking() && !hasPendingAiEvents()) {
+            after.run();
+            return;
+        }
+        Timer timer = new Timer(120, null);
+        playbackWaitTimer = timer;
+        timer.addActionListener(e -> {
+            if (disposed) {
+                timer.stop();
+                return;
+            }
+            if (!services.voiceService().isSpeaking() && !hasPendingAiEvents()) {
+                timer.stop();
+                if (playbackWaitTimer == timer) {
+                    playbackWaitTimer = null;
+                }
+                if (busy) {
+                    after.run();
+                }
+            }
+        });
+        timer.setRepeats(true);
+        timer.start();
+    }
+
+    // ------------------------------------------------------ AI bubble pacing
+
+    private void enqueueAiEvent(UiEvent event) {
+        if (disposed) {
+            return;
+        }
+        pendingAiEvents.addLast(event);
+        scheduleNextAiEvent();
+    }
+
+    private void scheduleNextAiEvent() {
+        if (disposed || pendingAiEvents.isEmpty() || aiDisplayTimer != null) {
+            return;
+        }
+        long elapsed = lastAiDisplayAt == 0 ? Long.MAX_VALUE : System.currentTimeMillis() - lastAiDisplayAt;
+        long wait = lastAiDisplayAt == 0 ? 0 : Math.max(0, AI_SPEAKER_DELAY_MS - elapsed);
+        if (wait <= 0) {
+            showNextAiEvent();
+            return;
+        }
+        if (pendingPanel == null) {
+            showPending("下一位 AI 正在准备发言…");
+        }
+        aiDisplayTimer = new Timer((int) wait, e -> {
+            aiDisplayTimer = null;
+            showNextAiEvent();
+        });
+        aiDisplayTimer.setRepeats(false);
+        aiDisplayTimer.start();
+    }
+
+    private void showNextAiEvent() {
+        if (disposed) {
+            return;
+        }
+        UiEvent event = pendingAiEvents.pollFirst();
+        if (event == null) {
+            return;
+        }
+        clearPending();
+        lastAiDisplayAt = System.currentTimeMillis();
+        appendBubble(event.message());
+        updateHeader();
+        if (!pendingAiEvents.isEmpty()) {
+            scheduleNextAiEvent();
+        }
+    }
+
+    private boolean hasPendingAiEvents() {
+        return !pendingAiEvents.isEmpty() || aiDisplayTimer != null;
     }
 
     // ------------------------------------------------------------------ header
@@ -512,7 +652,8 @@ public class MeetingPanel extends JPanel {
             appendSystemPill("会议已结束，不能再发言。请点击“查看历史会议”或新建一场会议。");
             return;
         }
-        showPending("正在邀请 AI 角色回应…");
+        final boolean speakEnabled = autoSpeakBox.isSelected();
+        showPending(speakEnabled ? "AI 正在思考并合成语音，请稍候…" : "正在邀请 AI 角色回应…");
         busy = true;
         updateControls();
         new SwingWorker<TurnResult, UiEvent>() {
@@ -526,20 +667,8 @@ public class MeetingPanel extends JPanel {
 
                     @Override
                     public MessageType chooseAiDeliveryType(Role aiRole, String content, int round) {
-                        if (!autoSpeakBox.isSelected()) {
-                            return MessageType.TEXT;
-                        }
-                        try {
-                            services.voiceService().speak(content, aiRole);
-                            return MessageType.VOICE;
-                        } catch (VoiceException e) {
-                            publish(new UiEvent(EV_NOTICE, null, null, "语音播报失败：" + e.getDisplayMessage()));
-                            return MessageType.TEXT;
-                        } catch (RuntimeException e) {
-                            publish(new UiEvent(EV_NOTICE, null, null, "语音播报出现未预期异常（"
-                                    + e.getClass().getSimpleName() + "），已保留文字回复并继续会议。"));
-                            return MessageType.TEXT;
-                        }
+                        return chooseAiDelivery(aiRole, content, speakEnabled,
+                                notice -> publish(new UiEvent(EV_NOTICE, null, null, notice)));
                     }
 
                     @Override
@@ -562,11 +691,7 @@ public class MeetingPanel extends JPanel {
                             clearPending();
                             appendBubble(event.message());
                         }
-                        case EV_AI -> {
-                            clearPending();
-                            appendBubble(event.message());
-                            updateHeader();
-                        }
+                        case EV_AI -> enqueueAiEvent(event);
                         case EV_NOTICE -> appendSystemPill(event.notice());
                         default -> {
                         }
@@ -576,26 +701,47 @@ public class MeetingPanel extends JPanel {
 
             @Override
             protected void done() {
-                clearPending();
-                busy = false;
                 try {
                     TurnResult result = get();
                     updateHeader();
-                    updateControls();
-                    if (result.reachedTarget()) {
-                        appendSystemPill("已完成目标轮数（" + result.round() + " / " + meeting.getTargetRounds()
-                                + "）。请点击“结束会议”或输入 /end 生成纪要并保存记录。");
+                    Runnable finish = () -> {
+                        if (disposed) {
+                            return;
+                        }
+                        clearPending();
+                        busy = false;
+                        updateHeader();
+                        updateControls();
+                        if (result.reachedTarget()) {
+                            appendSystemPill("已完成目标轮数（" + result.round() + " / " + meeting.getTargetRounds()
+                                    + "）。请点击“结束会议”或输入 /end 生成纪要并保存记录。");
+                        }
+                    };
+                    if (services.voiceService().isSpeaking() || hasPendingAiEvents()) {
+                        showPending(services.voiceService().isSpeaking()
+                                ? "AI 正在语音播报，请稍候…" : "下一位 AI 正在准备发言…");
+                        waitUntilIdleThen(finish);
+                    } else {
+                        finish.run();
                     }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    appendSystemPill("发送被中断。请重新发送一次；如仍失败，请重启程序后继续。");
-                    updateControls();
+                    if (!disposed) {
+                        clearPending();
+                        busy = false;
+                        appendSystemPill("发送被中断。请重新发送一次；如仍失败，请重启程序后继续。");
+                        updateControls();
+                    }
                 } catch (ExecutionException e) {
-                    Throwable cause = e.getCause() == null ? e : e.getCause();
-                    appendSystemPill(cause instanceof TeamSimException ts ? ts.getDisplayMessage()
-                            : "发送失败：发生了未预期错误（" + cause.getClass().getSimpleName()
-                            + "）。请重试一次；若仍失败，请重启程序，会议草稿已保存在 data/meetings/drafts/。");
-                    updateControls();
+                    if (!disposed) {
+                        clearPending();
+                        busy = false;
+                        Throwable cause = e.getCause() == null ? e : e.getCause();
+                        appendSystemPill(cause instanceof TeamSimException ts ? ts.getDisplayMessage()
+                                : "发送失败：发生了未预期错误（" + cause.getClass().getSimpleName()
+                                + "）。请重试一次；若仍失败，请重启程序，会议草稿已保存在 data/meetings/drafts/。");
+                        updateControls();
+                    }
                 }
             }
         }.execute();
@@ -879,6 +1025,17 @@ public class MeetingPanel extends JPanel {
      * 离开会议页面前调用：取消未完成的录音并停止播放。
      */
     public void cleanup() {
+        disposed = true;
+        if (playbackWaitTimer != null) {
+            playbackWaitTimer.stop();
+            playbackWaitTimer = null;
+        }
+        if (aiDisplayTimer != null) {
+            aiDisplayTimer.stop();
+            aiDisplayTimer = null;
+        }
+        pendingAiEvents.clear();
+        busy = false;
         VoiceInputSession session = activeSession;
         activeSession = null;
         recording = false;

@@ -117,6 +117,11 @@ public class FileVoiceService implements VoiceService {
     }
 
     @Override
+    public boolean isSpeaking() {
+        return enablePlayback && player.isSpeaking();
+    }
+
+    @Override
     public void stopPlayback() {
         player.stopPlayback();
     }

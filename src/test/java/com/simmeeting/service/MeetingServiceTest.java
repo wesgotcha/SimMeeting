@@ -130,6 +130,123 @@ class MeetingServiceTest {
     }
 
     @Test
+    void openingVoiceDecisionRunsBeforeMessageCreationAndFallsBackWithNotice() throws Exception {
+        Meeting meeting = service.startMeeting(user, "R04", MeetingTemplate.REQUIREMENTS_REVIEW, null, 8);
+        List<String> events = new ArrayList<>();
+        List<Integer> countsAtChoose = new ArrayList<>();
+        MeetingService.OpeningResult opening = service.generateOpening(meeting, new TurnListener() {
+            @Override
+            public void onUserMessage(Message message) {
+            }
+
+            @Override
+            public MessageType chooseAiDeliveryType(Role aiRole, String content, int round) {
+                events.add("choose:" + aiRole.getId() + ":" + round);
+                countsAtChoose.add(meeting.getMessages().size());
+                try {
+                    Thread.sleep(20);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return MessageType.VOICE;
+            }
+
+            @Override
+            public void onAiMessage(Message message, Role aiRole) {
+                events.add("message:" + aiRole.getId() + ":" + message.getType());
+            }
+        });
+        assertEquals(List.of("choose:R01:0", "message:R01:VOICE", "choose:R07:0", "message:R07:VOICE",
+                "choose:R03:0", "message:R03:VOICE"), events,
+                "必须先完成语音决策，再创建并发布 VOICE 消息");
+        assertEquals(List.of(1, 2, 3), countsAtChoose, "开头不应提前创建 TEXT 消息");
+        for (Message message : opening.aiMessages()) {
+            assertEquals(MessageType.VOICE, message.getType());
+            assertEquals(0, message.getRound());
+        }
+
+        Meeting fallbackMeeting = service.startMeeting(user, "R01", MeetingTemplate.RETROSPECTIVE, null, 8);
+        List<String> notices = new ArrayList<>();
+        MeetingService.OpeningResult fallback = service.generateOpening(fallbackMeeting, new TurnListener() {
+            @Override
+            public void onUserMessage(Message message) {
+            }
+
+            @Override
+            public MessageType chooseAiDeliveryType(Role aiRole, String content, int round) {
+                throw new IllegalStateException("tts unavailable");
+            }
+
+            @Override
+            public void onAiMessage(Message message, Role aiRole) {
+            }
+
+            @Override
+            public void onNotice(String notice) {
+                notices.add(notice);
+            }
+        });
+        assertEquals(1, fallback.aiMessages().size());
+        assertEquals(MessageType.TEXT, fallback.aiMessages().get(0).getType());
+        assertTrue(notices.stream().anyMatch(n -> n.contains("语音播报出现异常")));
+    }
+
+    @Test
+    void firstTurnVoiceDecisionPrecedesEachAiMessageAndFallsBackToTextOnFailure() throws Exception {
+        Meeting meeting = start("R01", MeetingTemplate.REQUIREMENTS_REVIEW);
+        List<String> events = new ArrayList<>();
+        List<Integer> countsAtChoose = new ArrayList<>();
+        TurnResult result = service.processTurn(meeting, "开始讨论", new TurnListener() {
+            @Override
+            public void onUserMessage(Message message) {
+                events.add("user");
+            }
+
+            @Override
+            public MessageType chooseAiDeliveryType(Role aiRole, String content, int round) {
+                events.add("choose:" + aiRole.getId());
+                countsAtChoose.add(meeting.getMessages().size());
+                return MessageType.VOICE;
+            }
+
+            @Override
+            public void onAiMessage(Message message, Role aiRole) {
+                events.add("message:" + aiRole.getId() + ":" + message.getType());
+            }
+        });
+        assertEquals(2, result.aiMessages().size());
+        assertEquals(List.of("user", "choose:R07", "message:R07:VOICE", "choose:R03", "message:R03:VOICE"),
+                events, "每条 AI 消息都应在语音合成成功后再创建/显示，不会先输出文字");
+        assertEquals(List.of(2, 3), countsAtChoose);
+
+        Meeting failing = start("R01", MeetingTemplate.REQUIREMENTS_REVIEW);
+        List<String> notices = new ArrayList<>();
+        TurnResult fallback = service.processTurn(failing, "再讨论一轮", new TurnListener() {
+            @Override
+            public void onUserMessage(Message message) {
+            }
+
+            @Override
+            public MessageType chooseAiDeliveryType(Role aiRole, String content, int round) {
+                throw new IllegalStateException("tts unavailable");
+            }
+
+            @Override
+            public void onAiMessage(Message message, Role aiRole) {
+            }
+
+            @Override
+            public void onNotice(String notice) {
+                notices.add(notice);
+            }
+        });
+        for (Message ai : fallback.aiMessages()) {
+            assertEquals(MessageType.TEXT, ai.getType());
+        }
+        assertTrue(notices.stream().anyMatch(n -> n.contains("语音播报出现异常")));
+    }
+
+    @Test
     void eightRoundOfflineMeetingCompletesSummaryAndSavesFiles() throws Exception {
         Meeting meeting = start("R04", MeetingTemplate.REQUIREMENTS_REVIEW);
         assertEquals("测试议题：CampusTrade v1.0 范围与验收", meeting.getTopic());

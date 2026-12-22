@@ -143,7 +143,17 @@ public class MeetingService {
             if (content.isEmpty()) {
                 content = "我先从" + aiRole.getTitle() + "角度提一个关注点：请先明确本议题的目标、边界与验收口径，再展开细节。";
             }
-            Message message = Message.ai(aiRole, content, MessageType.TEXT, 0);
+            MessageType delivery = MessageType.TEXT;
+            try {
+                MessageType chosen = events.chooseAiDeliveryType(aiRole, content, 0);
+                if (chosen == MessageType.TEXT || chosen == MessageType.VOICE) {
+                    delivery = chosen;
+                }
+            } catch (RuntimeException e) {
+                String notice = "语音播报出现异常，已保留文字回复并继续会议。可检查音频设备或语音配置后重试。";
+                emitNotice(notice, notices, emittedNotices, events);
+            }
+            Message message = Message.ai(aiRole, content, delivery, 0);
             meeting.addMessage(message);
             openingMessages.add(message);
             previousReply = content;

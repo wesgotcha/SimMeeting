@@ -19,9 +19,15 @@ public interface VoiceService extends AutoCloseable {
     VoiceInputSession startInput(Consumer<String> partialListener) throws VoiceException;
 
     /**
-     * 合成并播放 AI 角色语音。合成或音频输出设备失败时抛出 VoiceException，调用方应退回文字。
+     * 合成并按调用顺序排队播放 AI 角色语音（不会打断前一条）。
+     * 合成或音频输出设备不可用时抛出 VoiceException，调用方应退回文字。
      */
     void speak(String text, Role role) throws VoiceException;
+
+    /**
+     * 是否仍有排队或正在播放的语音。
+     */
+    boolean isSpeaking();
 
     void stopPlayback();
 

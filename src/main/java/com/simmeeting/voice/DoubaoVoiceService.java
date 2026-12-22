@@ -570,6 +570,11 @@ public class DoubaoVoiceService implements VoiceService {
     }
 
     @Override
+    public boolean isSpeaking() {
+        return audioPlayer.isSpeaking();
+    }
+
+    @Override
     public void stopPlayback() {
         audioPlayer.stopPlayback();
     }
