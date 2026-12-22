@@ -114,7 +114,7 @@ final class DoubaoRealtimeAsrSession implements VoiceInputSession, WebSocket.Lis
         }
 
         try {
-            mic = new MicrophoneCapture(this::onAudio, this::onCaptureError);
+            mic = new MicrophoneCapture(config.audioInputDevice(), this::onAudio, this::onCaptureError);
             mic.start();
         } catch (VoiceException e) {
             cancel();

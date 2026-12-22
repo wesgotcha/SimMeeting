@@ -53,6 +53,9 @@ public class MeetingService {
     public record RoleSwitchResult(Role fromRole, Role toRole, Message systemMessage) {
     }
 
+    public record OpeningResult(List<Message> aiMessages, List<String> notices) {
+    }
+
     public Meeting startMeeting(User user, String roleId, MeetingTemplate template, String customTopic,
                                 int targetRounds) throws ValidationException, StorageException {
         if (user == null) {
@@ -71,10 +74,86 @@ public class MeetingService {
         }
         int rounds = Math.max(Meeting.MIN_ROUNDS, Math.min(12, targetRounds));
         Meeting meeting = Meeting.create(user, userRole, template, topic, rounds);
+        List<Role> ordered = SpeakingOrder.rolesInOrder(template, roleService);
+        int userIndex = SpeakingOrder.indexOfRole(ordered, userRole.getId());
+        meeting.setNextResponderCursor(ordered.isEmpty() ? 0 : (Math.max(0, userIndex) + 1) % ordered.size());
+        // 若预设顺序中用户排第一，则由用户开场；否则先由排在前面的 AI 角色逐位简短开场。
+        meeting.setOpeningCompleted(userIndex <= 0);
+        String openingHint = userIndex > 0
+                ? "在你之前出场的 AI 角色将先按预设顺序做简短开场，随后轮到你发言。"
+                : "按预设出场顺序，本轮由你开场发言。";
         meeting.addMessage(Message.system("会议开始：" + template.getDisplayName() + "，议题：“" + topic
-                + "”。你的角色是 " + userRole.getDisplayName() + "，其余角色由 AI 扮演。", 0));
+                + "”。你的角色是 " + userRole.getDisplayName() + "，其余角色由 AI 扮演。预设出场顺序："
+                + SpeakingOrder.describeShort(ordered, userRole.getId()) + "。" + openingHint, 0));
         meetingRepository.saveDraft(meeting);
         return meeting;
+    }
+
+    /**
+     * 按模板预设出场顺序，让排在用户角色之前的 AI 角色依次做简短开场。
+     * 幂等：已完成开场时直接返回空结果；任何单次 LLM 失败都由 callLlmSafely 兜底，不中断开场。
+     */
+    public OpeningResult generateOpening(Meeting meeting, TurnListener listener) throws ValidationException {
+        TurnListener events = listener == null ? TurnListener.NOOP : listener;
+        if (meeting == null) {
+            throw new ValidationException("当前没有进行中的会议。请先选择会议模板并开始会议。");
+        }
+        if (meeting.isFinished()) {
+            throw new ValidationException("会议已结束，不能再生成开场。");
+        }
+        if (meeting.isOpeningCompleted()) {
+            return new OpeningResult(List.of(), List.of());
+        }
+        Role userRole = roleService.requireById(meeting.getUserRoleId());
+        MeetingTemplate template = meeting.getTemplate();
+        List<Role> ordered = SpeakingOrder.rolesInOrder(template, roleService);
+        int userIndex = SpeakingOrder.indexOfRole(ordered, userRole.getId());
+        List<Role> aiParticipants = new ArrayList<>();
+        for (Role role : roleService.list()) {
+            if (!role.getId().equals(meeting.getUserRoleId())) {
+                aiParticipants.add(role);
+            }
+        }
+        List<String> notices = new ArrayList<>();
+        Set<String> emittedNotices = new HashSet<>();
+        List<Message> openingMessages = new ArrayList<>();
+        String previousReply = null;
+        String previousSpeakerName = null;
+        int limit = userIndex < 0 ? 0 : userIndex;
+        for (int i = 0; i < limit; i++) {
+            Role aiRole = ordered.get(i);
+            if (aiRole.getId().equals(userRole.getId())) {
+                continue;
+            }
+            String directive = "这是会议开场环节，你在预设出场顺序中第 " + (i + 1) + " 位出场。请做 60-120 字简短开场："
+                    + "说明你代表哪个岗位、对本议题最关注的一个问题或风险，以及你希望会议达成的目标；"
+                    + "不要替用户角色发言，不要做会议主持串词，不要重复前面角色的观点。";
+            LlmRequest request = new LlmRequest(aiRole, userRole, template, meeting.getTopic(), 1,
+                    meeting.getTargetRounds(), new ArrayList<>(meeting.getMessages()), List.copyOf(aiParticipants),
+                    "会议开始，请按预设出场顺序进行简短开场。", previousReply, previousSpeakerName,
+                    false, false, directive);
+            LlmReply reply = callLlmSafely(request);
+            emitNotice(reply.notice(), notices, emittedNotices, events);
+            String content = OutputGuard.clean(reply.content(), aiRole);
+            if (content.isEmpty()) {
+                reply = callLlmSafely(retryRequest(request, aiRole, directive));
+                emitNotice(reply.notice(), notices, emittedNotices, events);
+                content = OutputGuard.clean(reply.content(), aiRole);
+            }
+            if (content.isEmpty()) {
+                content = "我先从" + aiRole.getTitle() + "角度提一个关注点：请先明确本议题的目标、边界与验收口径，再展开细节。";
+            }
+            Message message = Message.ai(aiRole, content, MessageType.TEXT, 0);
+            meeting.addMessage(message);
+            openingMessages.add(message);
+            previousReply = content;
+            previousSpeakerName = aiRole.getName();
+            events.onAiMessage(message, aiRole);
+            persistDraft(meeting, events, notices);
+        }
+        meeting.setOpeningCompleted(true);
+        persistDraft(meeting, events, notices);
+        return new OpeningResult(List.copyOf(openingMessages), List.copyOf(notices));
     }
 
     /**
@@ -120,6 +199,9 @@ public class MeetingService {
         }
         if (meeting.isFinished()) {
             throw new ValidationException("会议已结束。请返回历史会议查看纪要，或新建一场会议继续讨论。");
+        }
+        if (!meeting.isOpeningCompleted()) {
+            throw new ValidationException("会议还在按预设出场顺序进行 AI 开场，请等开场发言结束后再发言。");
         }
         String input = rawInput == null ? "" : rawInput.trim();
         if (input.isEmpty()) {

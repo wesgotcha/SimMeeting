@@ -8,6 +8,7 @@ import com.simmeeting.model.MessageType;
 import com.simmeeting.model.Role;
 import com.simmeeting.service.AppServices;
 import com.simmeeting.service.MeetingService;
+import com.simmeeting.service.MeetingService.OpeningResult;
 import com.simmeeting.service.MeetingService.RoleSwitchResult;
 import com.simmeeting.service.MeetingService.TurnResult;
 import com.simmeeting.service.TurnListener;
@@ -128,6 +129,79 @@ public class MeetingPanel extends JPanel {
         renderExistingMessages();
         updateHeader();
         updateControls();
+        if (!meeting.isFinished() && !meeting.isOpeningCompleted()) {
+            startOpening();
+        }
+    }
+
+    /**
+     * 按模板预设出场顺序，让排在用户角色之前的 AI 角色异步完成开场发言；期间禁用输入。
+     */
+    private void startOpening() {
+        busy = true;
+        updateControls();
+        showPending("正在按预设出场顺序邀请 AI 角色开场…");
+        new SwingWorker<OpeningResult, UiEvent>() {
+            @Override
+            protected OpeningResult doInBackground() throws Exception {
+                return services.meetingService().generateOpening(meeting, new TurnListener() {
+                    @Override
+                    public void onUserMessage(Message message) {
+                    }
+
+                    @Override
+                    public void onAiMessage(Message message, Role aiRole) {
+                        publish(new UiEvent(EV_AI, message, aiRole, null));
+                    }
+
+                    @Override
+                    public void onNotice(String notice) {
+                        publish(new UiEvent(EV_NOTICE, null, null, notice));
+                    }
+                });
+            }
+
+            @Override
+            protected void process(List<UiEvent> chunks) {
+                for (UiEvent event : chunks) {
+                    switch (event.kind()) {
+                        case EV_AI -> {
+                            clearPending();
+                            appendBubble(event.message());
+                            updateHeader();
+                        }
+                        case EV_NOTICE -> appendSystemPill(event.notice());
+                        default -> {
+                        }
+                    }
+                }
+            }
+
+            @Override
+            protected void done() {
+                clearPending();
+                busy = false;
+                try {
+                    get();
+                    updateHeader();
+                    updateControls();
+                    if (!meeting.isFinished()) {
+                        appendSystemPill("按预设出场顺序，现在轮到你（" + currentRole.getShortLabel()
+                                + "）发言。");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    appendSystemPill("开场生成被中断。请重新新建会议，或稍后重试。");
+                    updateControls();
+                } catch (ExecutionException e) {
+                    Throwable cause = e.getCause() == null ? e : e.getCause();
+                    appendSystemPill(cause instanceof TeamSimException ts ? ts.getDisplayMessage()
+                            : "生成开场白失败：发生了未预期错误（" + cause.getClass().getSimpleName()
+                            + "）。可以结束会议重新新建，或改用文字继续。");
+                    updateControls();
+                }
+            }
+        }.execute();
     }
 
     // ------------------------------------------------------------------ header

@@ -14,7 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 决定用户发言后由哪些 AI 角色回应：被 @ 的角色优先，否则按顺序轮换；
+ * 决定用户发言后由哪些 AI 角色回应：被 @ 的角色优先，否则按会议模板预设出场顺序轮换；
  * 未点名时第二位回应者来自“冲突搭档”，并要求其提出不同意见，保证会议出现真实分歧。
  */
 public class ResponderSelector {
@@ -42,7 +42,7 @@ public class ResponderSelector {
     }
 
     public Plan plan(Meeting meeting, String userInput) {
-        List<Role> all = roleService.list();
+        List<Role> all = SpeakingOrder.rolesInOrder(meeting.getTemplate(), roleService);
         String userRoleId = meeting.getUserRoleId();
         List<String> notices = new ArrayList<>();
         String focus = meeting.getTemplate().getRoundFocus(

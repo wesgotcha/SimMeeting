@@ -21,7 +21,8 @@ public enum MeetingTemplate {
             List.of(
                     "范围与验收：v1.0 只做发布、搜索、收藏、留言、举报审核和信用评价，不做在线支付、物流和站内即时聊天。",
                     "验收口径：每个核心功能都要能现场演示正常流程，并覆盖加载、空态、失败等异常提示。"
-            )
+            ),
+            List.of("R01", "R07", "R03", "R04", "R05", "R06", "R02")
     ),
     DESIGN_REVIEW(
             "design",
@@ -37,7 +38,8 @@ public enum MeetingTemplate {
             List.of(
                     "架构选择：采用模块化单体，按用户、商品、互动、审核划分边界，API 契约先行，前后端并行开发。",
                     "质量底线：服务端必须做输入校验、权限控制、幂等与操作留痕，图片上传限制类型和大小。"
-            )
+            ),
+            List.of("R03", "R04", "R05", "R06", "R02", "R01", "R07")
     ),
     RETROSPECTIVE(
             "retrospective",
@@ -53,7 +55,8 @@ public enum MeetingTemplate {
             List.of(
                     "进展与问题：核心功能按迭代推进，但联调依赖、需求变更和测试压缩是当前最主要的进度风险。",
                     "改进方向：需求冻结后再排期，接口契约和冒烟用例前置，回归窗口不得被开发延期占用。"
-            )
+            ),
+            List.of("R02", "R01", "R03", "R04", "R05", "R06", "R07")
     );
 
     private final String key;
@@ -62,15 +65,24 @@ public enum MeetingTemplate {
     private final String description;
     private final List<String> agenda;
     private final List<String> summaryInsights;
+    private final List<String> speakingOrder;
 
     MeetingTemplate(String key, String displayName, String defaultTopic, String description,
-                    List<String> agenda, List<String> summaryInsights) {
+                    List<String> agenda, List<String> summaryInsights, List<String> speakingOrder) {
         this.key = key;
         this.displayName = displayName;
         this.defaultTopic = defaultTopic;
         this.description = description;
         this.agenda = List.copyOf(agenda);
         this.summaryInsights = List.copyOf(summaryInsights);
+        this.speakingOrder = List.copyOf(speakingOrder);
+    }
+
+    /**
+     * 预设角色出场顺序（角色编号）。用户所选角色占据自己的位置；排在其前的 AI 角色先开场。
+     */
+    public List<String> getSpeakingOrder() {
+        return speakingOrder;
     }
 
     public String getKey() {

@@ -81,7 +81,8 @@ public final class PromptBuilder {
                         ? message.getSpeakerName() + "（" + message.getSpeakerTitle() + "，AI）"
                         : message.getSpeakerName() + "（" + message.getSpeakerTitle() + "，用户）";
                 String content = truncate(message.getContent(), 180);
-                sb.append("[第").append(message.getRound()).append("轮] ").append(speaker)
+                String roundLabel = message.getRound() <= 0 ? "开场" : "第" + message.getRound() + "轮";
+                sb.append('[').append(roundLabel).append("] ").append(speaker)
                         .append("：").append(content).append('\n');
             }
         }

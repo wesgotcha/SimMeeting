@@ -59,7 +59,74 @@ class MeetingServiceTest {
     }
 
     private Meeting start(String roleId, MeetingTemplate template) throws Exception {
-        return service.startMeeting(user, roleId, template, "  测试议题：CampusTrade v1.0 范围与验收  ", 8);
+        Meeting meeting = service.startMeeting(user, roleId, template, "  测试议题：CampusTrade v1.0 范围与验收  ", 8);
+        service.generateOpening(meeting, TurnListener.NOOP);
+        return meeting;
+    }
+
+    @Test
+    void templateSpeakingOrdersCoverAllRolesWithoutDuplicates() {
+        Set<String> expected = Set.of("R01", "R02", "R03", "R04", "R05", "R06", "R07");
+        for (MeetingTemplate template : MeetingTemplate.values()) {
+            List<String> order = template.getSpeakingOrder();
+            assertEquals(7, order.size(), template.getDisplayName() + " 应预设 7 个角色的出场顺序");
+            assertEquals(7, new HashSet<>(order).size(), template.getDisplayName() + " 出场顺序不应重复角色");
+            assertEquals(expected, new HashSet<>(order), template.getDisplayName() + " 出场顺序应覆盖全部 7 个角色");
+            assertFalse(template.getDefaultTopic().isBlank());
+        }
+    }
+
+    @Test
+    void aiRolesBeforeUserOpenInPresetOrderBeforeUserCanSpeak() throws Exception {
+        Meeting meeting = service.startMeeting(user, "R04", MeetingTemplate.REQUIREMENTS_REVIEW,
+                "测试议题：CampusTrade v1.0 范围与验收", 8);
+        assertEquals(1, meeting.getMessages().size(), "startMeeting 只写入系统消息，AI 开场由界面/服务继续生成");
+        assertFalse(meeting.isOpeningCompleted());
+        ValidationException blocked = assertThrows(ValidationException.class,
+                () -> service.processTurn(meeting, "开场还没结束就想发言", TurnListener.NOOP));
+        assertTrue(blocked.getDisplayMessage().contains("开场"));
+
+        MeetingService.OpeningResult opening = service.generateOpening(meeting, TurnListener.NOOP);
+        List<String> speakers = new ArrayList<>();
+        for (Message message : opening.aiMessages()) {
+            speakers.add(message.getSpeakerRoleId());
+            assertTrue(message.isAi());
+            assertEquals(MessageType.TEXT, message.getType(), "开场统一使用文字，避免额外消耗语音合成额度");
+            assertEquals(0, message.getRound(), "开场不属于正式轮次");
+            assertFalse(message.getContent().isBlank());
+            assertFalse(message.getContent().contains("会议开始，请按预设出场顺序"), "Mock 开场不应复述内部指令");
+            assertFalse("R04".equals(message.getSpeakerRoleId()), "AI 不得替用户角色开场");
+        }
+        assertEquals(List.of("R01", "R07", "R03"), speakers, "R04 之前出场的 AI 角色应按模板预设顺序依次开场");
+        assertEquals(4, meeting.getMessages().size(), "系统消息 + 3 条 AI 开场");
+        assertTrue(meeting.isOpeningCompleted());
+        MeetingService.OpeningResult again = service.generateOpening(meeting, TurnListener.NOOP);
+        assertTrue(again.aiMessages().isEmpty(), "开场生成应幂等");
+        TurnResult turn = service.processTurn(meeting, "现在轮到我发言了。", TurnListener.NOOP);
+        assertEquals(1, turn.round());
+        assertEquals("R04", turn.userMessage().getSpeakerRoleId());
+    }
+
+    @Test
+    void firstRoleInPresetOrderOpensDirectlyAndLastRoleGetsAllAiOpenings() throws Exception {
+        Meeting first = service.startMeeting(user, "R01", MeetingTemplate.REQUIREMENTS_REVIEW, null, 8);
+        assertTrue(first.isOpeningCompleted(), "R01 在需求评审会预设顺序中排第一，应由用户直接开场");
+        assertTrue(service.generateOpening(first, TurnListener.NOOP).aiMessages().isEmpty());
+
+        Meeting last = service.startMeeting(user, "R02", MeetingTemplate.REQUIREMENTS_REVIEW, null, 8);
+        MeetingService.OpeningResult opening = service.generateOpening(last, TurnListener.NOOP);
+        List<String> speakers = opening.aiMessages().stream().map(Message::getSpeakerRoleId).toList();
+        assertEquals(List.of("R01", "R07", "R03", "R04", "R05", "R06"), speakers,
+                "排在最后的用户角色应由前面 6 位 AI 依次开场");
+    }
+
+    @Test
+    void retrospectiveBeforeUserRoleOpensFromPresetOrder() throws Exception {
+        Meeting meeting = service.startMeeting(user, "R01", MeetingTemplate.RETROSPECTIVE, null, 8);
+        assertFalse(meeting.isOpeningCompleted());
+        MeetingService.OpeningResult opening = service.generateOpening(meeting, TurnListener.NOOP);
+        assertEquals(1, opening.aiMessages().size());
+        assertEquals("R02", opening.aiMessages().get(0).getSpeakerRoleId());
     }
 
     @Test
@@ -67,7 +134,8 @@ class MeetingServiceTest {
         Meeting meeting = start("R04", MeetingTemplate.REQUIREMENTS_REVIEW);
         assertEquals("测试议题：CampusTrade v1.0 范围与验收", meeting.getTopic());
         assertEquals(8, meeting.getTargetRounds());
-        assertEquals(1, meeting.getMessages().size(), "开会时应有一条系统开场消息");
+        assertTrue(meeting.isOpeningCompleted());
+        assertEquals(4, meeting.getMessages().size(), "需求评审会 R04 开场后应有系统消息 + R01/R07/R03 三条 AI 开场");
         assertTrue(Files.exists(meetingsDir.resolve("drafts").resolve("draft_" + meeting.getId() + ".json")));
 
         List<String> allDisagreementSpeakers = new ArrayList<>();
@@ -222,12 +290,15 @@ class MeetingServiceTest {
     void rotationPicksNextPrimaryAndConflictPartnerSecondary() throws Exception {
         Meeting meeting = start("R04", MeetingTemplate.REQUIREMENTS_REVIEW);
         TurnResult r1 = service.processTurn(meeting, "第一轮：请各位发表意见", TurnListener.NOOP);
-        assertEquals("R01", r1.aiMessages().get(0).getSpeakerRoleId());
-        assertEquals("R03", r1.aiMessages().get(1).getSpeakerRoleId(), "R01 的冲突搭档应是 R03");
+        assertEquals("R05", r1.aiMessages().get(0).getSpeakerRoleId(),
+                "主回应者从预设出场顺序中用户之后的角色开始轮换");
+        assertEquals("R06", r1.aiMessages().get(1).getSpeakerRoleId(),
+                "R05 的冲突搭档是用户 R04，不能由用户/AI 重复扮演，顺延为下一位 R06");
         assertTrue(SummaryService.containsDisagreement(r1.aiMessages().get(1).getContent()));
 
         TurnResult r2 = service.processTurn(meeting, "第二轮：请继续", TurnListener.NOOP);
-        assertEquals("R02", r2.aiMessages().get(0).getSpeakerRoleId(), "主回应者按角色顺序轮换");
+        assertEquals("R06", r2.aiMessages().get(0).getSpeakerRoleId(), "主回应者按预设顺序继续轮换");
+        assertEquals("R02", r2.aiMessages().get(1).getSpeakerRoleId(), "R06 的冲突搭档是 R02");
         assertFalse("R04".equals(r2.aiMessages().get(1).getSpeakerRoleId()), "第二位回应者不能是用户角色");
         assertTrue(r2.aiMessages().size() <= 2);
     }
@@ -273,6 +344,10 @@ class MeetingServiceTest {
         };
         MeetingService failingService = new MeetingService(broken, roleService, repository);
         Meeting meeting = failingService.startMeeting(user, "R01", MeetingTemplate.RETROSPECTIVE, null, 8);
+        MeetingService.OpeningResult opening = failingService.generateOpening(meeting, TurnListener.NOOP);
+        assertEquals(1, opening.aiMessages().size(), "R01 在复盘会中排第二，应由 R02 先开场");
+        assertTrue(opening.notices().stream().anyMatch(n -> n.contains("Mock") && n.contains("继续")),
+                "开场阶段 LLM 失败同样应回退 Mock 并提示");
         TurnResult result = failingService.processTurn(meeting, "请复盘本轮迭代的主要问题", TurnListener.NOOP);
         assertEquals(2, result.aiMessages().size());
         for (Message ai : result.aiMessages()) {

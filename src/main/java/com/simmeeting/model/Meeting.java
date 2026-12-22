@@ -21,6 +21,7 @@ public class Meeting {
     private int targetRounds = MIN_ROUNDS;
     private int currentRound;
     private int nextResponderCursor;
+    private boolean openingCompleted;
     private String startedAt;
     private String endedAt;
     private List<Message> messages = new ArrayList<>();
@@ -122,6 +123,14 @@ public class Meeting {
 
     public void setNextResponderCursor(int nextResponderCursor) {
         this.nextResponderCursor = nextResponderCursor;
+    }
+
+    public boolean isOpeningCompleted() {
+        return openingCompleted;
+    }
+
+    public void setOpeningCompleted(boolean openingCompleted) {
+        this.openingCompleted = openingCompleted;
     }
 
     public String getStartedAt() {

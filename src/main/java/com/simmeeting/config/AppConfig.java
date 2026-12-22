@@ -29,6 +29,9 @@ public class AppConfig {
     private final Properties props = new Properties();
     private final Map<String, String> voiceOverrides = new LinkedHashMap<>();
     private boolean configFileFound;
+    private String deepseekKeySource = "";
+    private String doubaoKeySource = "";
+    private String doubaoLegacySource = "";
 
     private AppConfig() {
     }
@@ -51,6 +54,7 @@ public class AppConfig {
                 throw new IllegalStateException("读取配置文件失败：" + configFile
                         + "。请检查文件编码（建议 UTF-8）和读取权限。", e);
             }
+            config.recordFileSources();
         }
         config.readVoiceOverrides();
         config.applyEnvironment();
@@ -86,6 +90,20 @@ public class AppConfig {
         props.setProperty("doubao.tts.v2ResourceId", DEFAULT_TTS_V2_RESOURCE_ID);
         props.setProperty("doubao.tts.v1Url", DEFAULT_TTS_V1_URL);
         props.setProperty("doubao.tts.cluster", "volcano_tts");
+
+        props.setProperty("audio.inputDevice", "");
+    }
+
+    private void recordFileSources() {
+        if (!value("deepseek.apiKey").isEmpty()) {
+            deepseekKeySource = "配置文件";
+        }
+        if (!value("doubao.apiKey").isEmpty()) {
+            doubaoKeySource = "配置文件";
+        }
+        if (!value("doubao.appId").isEmpty() && !value("doubao.accessToken").isEmpty()) {
+            doubaoLegacySource = "配置文件";
+        }
     }
 
     private void readVoiceOverrides() {
@@ -112,6 +130,20 @@ public class AppConfig {
         overrideFromEnv("DOUBAO_ASR_MODE", "doubao.asr.mode");
         overrideFromEnv("DOUBAO_TTS_MODE", "doubao.tts.mode");
         overrideFromEnv("DOUBAO_RESOURCE_ID", "doubao.asr.resourceId");
+        if (envNonBlank("DEEPSEEK_API_KEY")) {
+            deepseekKeySource = "环境变量 DEEPSEEK_API_KEY";
+        }
+        if (envNonBlank("DOUBAO_API_KEY")) {
+            doubaoKeySource = "环境变量 DOUBAO_API_KEY";
+        }
+        if (envNonBlank("DOUBAO_APP_ID") || envNonBlank("DOUBAO_ACCESS_TOKEN")) {
+            doubaoLegacySource = "环境变量 DOUBAO_APP_ID / DOUBAO_ACCESS_TOKEN";
+        }
+    }
+
+    private static boolean envNonBlank(String envName) {
+        String value = System.getenv(envName);
+        return value != null && !value.isBlank();
     }
 
     private void overrideFromEnv(String envName, String propertyKey) {
@@ -276,6 +308,22 @@ public class AppConfig {
     public String ttsCluster() {
         String cluster = value("doubao.tts.cluster");
         return cluster.isEmpty() ? "volcano_tts" : cluster;
+    }
+
+    public String audioInputDevice() {
+        return value("audio.inputDevice");
+    }
+
+    public String deepseekKeySource() {
+        return deepseekKeySource == null ? "" : deepseekKeySource;
+    }
+
+    public String doubaoKeySource() {
+        return doubaoKeySource == null ? "" : doubaoKeySource;
+    }
+
+    public String doubaoLegacySource() {
+        return doubaoLegacySource == null ? "" : doubaoLegacySource;
     }
 
     public boolean hasDoubaoLegacyAuth() {

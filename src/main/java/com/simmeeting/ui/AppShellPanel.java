@@ -37,6 +37,7 @@ public class AppShellPanel extends JPanel {
     private final User user;
     private final Runnable onLogout;
     private final Consumer<User> onChangeRole;
+    private final Consumer<Role> onOpenPreflight;
 
     private Role currentRole;
     private final CardLayout cardLayout = new CardLayout();
@@ -47,15 +48,18 @@ public class AppShellPanel extends JPanel {
 
     private final AppButton navSetup = new AppButton("新建会议", ButtonKind.SIDEBAR);
     private final AppButton navHistory = new AppButton("历史会议", ButtonKind.SIDEBAR);
+    private final AppButton navPreflight = new AppButton("会前自检", ButtonKind.SIDEBAR);
     private final JPanel avatarHolder = new JPanel(new BorderLayout());
     private final JLabel roleLabel = new JLabel();
 
-    public AppShellPanel(AppServices services, User user, Role initialRole, Runnable onLogout, Consumer<User> onChangeRole) {
+    public AppShellPanel(AppServices services, User user, Role initialRole, Runnable onLogout, Consumer<User> onChangeRole,
+                         Consumer<Role> onOpenPreflight) {
         this.services = services;
         this.user = user;
         this.currentRole = initialRole;
         this.onLogout = onLogout;
         this.onChangeRole = onChangeRole;
+        this.onOpenPreflight = onOpenPreflight;
         setLayout(new BorderLayout());
         setBackground(Theme.BG);
 
@@ -70,6 +74,10 @@ public class AppShellPanel extends JPanel {
 
         navSetup.addActionListener(e -> confirmLeaveIfNeeded(this::showSetup));
         navHistory.addActionListener(e -> confirmLeaveIfNeeded(this::showHistory));
+        navPreflight.addActionListener(e -> confirmLeaveIfNeeded(() -> {
+            cleanupActiveMeeting();
+            onOpenPreflight.accept(currentRole);
+        }));
         showSetup();
     }
 
@@ -163,9 +171,12 @@ public class AppShellPanel extends JPanel {
 
         styleNavButton(navSetup);
         styleNavButton(navHistory);
+        styleNavButton(navPreflight);
         top.add(navSetup);
         top.add(Box.createVerticalStrut(8));
         top.add(navHistory);
+        top.add(Box.createVerticalStrut(8));
+        top.add(navPreflight);
 
         sidebar.add(top, BorderLayout.NORTH);
         sidebar.add(buildStatusPanel(), BorderLayout.SOUTH);
@@ -232,7 +243,7 @@ public class AppShellPanel extends JPanel {
         if (services.voiceCloudActive()) {
             return "豆包语音已启用；<br>识别或合成失败时<br>会自动退回文字。";
         }
-        return "当前离线：语音走文件演示。<br>填写豆包凭据并重启，<br>即可启用真实语音。";
+        return "当前离线：语音走文件演示。<br>到“会前自检”填写豆包凭据并保存，<br>即可启用真实语音。";
     }
 
     private void refreshRoleCard() {
@@ -288,6 +299,7 @@ public class AppShellPanel extends JPanel {
         cardLayout.show(content, CARD_MEETING);
         navSetup.setActive(false);
         navHistory.setActive(false);
+        navPreflight.setActive(false);
         content.revalidate();
         content.repaint();
     }
@@ -317,6 +329,7 @@ public class AppShellPanel extends JPanel {
         cardLayout.show(content, CARD_SETUP);
         navSetup.setActive(true);
         navHistory.setActive(false);
+        navPreflight.setActive(false);
         content.revalidate();
         content.repaint();
     }
@@ -327,6 +340,7 @@ public class AppShellPanel extends JPanel {
         cardLayout.show(content, CARD_HISTORY);
         navSetup.setActive(false);
         navHistory.setActive(true);
+        navPreflight.setActive(false);
         content.revalidate();
         content.repaint();
     }

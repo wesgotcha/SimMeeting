@@ -57,6 +57,16 @@ public class MockLlmClient implements LlmClient {
             }
     );
 
+    private static final Map<String, String> OPENING = Map.of(
+            "R01", "大家好，我是产品负责人张岚。开场我先定个调：本次会议要把 CampusTrade v1.0 的范围和验收口径说清楚，只保留能现场演示的核心闭环，新增需求都要说明替换关系。",
+            "R02", "大家好，我是项目经理陈诚。开场先对齐节奏：本次会议要确认范围、责任人和关键节点，我会按 12 周倒排里程碑，今天需要把分歧收敛成带截止日期的行动项。",
+            "R03", "大家好，我是架构师王工。开场先提醒一句：接口契约、输入校验和权限边界必须在开发前定清楚，否则联调阶段一定返工；技术上可行，但要先明确底线和约束。",
+            "R04", "大家好，我是后端开发赵磊。开场我先关注接口契约和错误码能否尽早冻结，前后端按同一套返回结构联调；范围一旦确认，我会给出分阶段可联调的接口计划。",
+            "R05", "大家好，我是前端开发周敏。开场我想确认关键页面的主流程和异常态：发布、搜索、收藏、留言都要有空态、加载态和错误提示，原型和字段需要尽早对齐。",
+            "R06", "大家好，我是测试工程师孙悦。开场我先问验收标准：每条核心需求都需要明确的预期结果和异常用例，回归窗口和冒烟门禁要提前写进计划，不能最后再压缩。",
+            "R07", "大家好，我是客户代表何总，先表个态：预算和 12 周上线窗口是硬约束。我最关心核心流程能不能按期演示、能不能审核和评价，别把时间花在看不见的功能上。"
+    );
+
     private static final Map<String, String[]> DISAGREE = Map.of(
             "R01", new String[]{
                     "我有不同意见：{prev}的方案容易把范围越做越大。回到{focus}，v1.0 的成功标准是学生能完成一次可信交易闭环，不是功能数量；我建议把非核心项明确放到 v1.1，并写进验收清单。",
@@ -98,6 +108,12 @@ public class MockLlmClient implements LlmClient {
     @Override
     public LlmReply complete(LlmRequest request) throws LlmException {
         Role role = request.aiRole();
+        if (request.round() == 1 && request.directive() != null && request.directive().contains("会议开场环节")) {
+            String opening = OPENING.get(role.getId());
+            if (opening != null) {
+                return new LlmReply(OutputGuard.clean(opening, role), "Mock 离线", false, null);
+            }
+        }
         String[] bank = request.mustDisagree() ? DISAGREE.get(role.getId()) : NORMAL.get(role.getId());
         if (bank == null || bank.length == 0) {
             throw new LlmException(LlmException.Kind.CONFIG, "未知角色 " + role.getId(),

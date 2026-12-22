@@ -93,7 +93,7 @@ public class SummaryService {
         List<String> result = new ArrayList<>();
         Set<String> speakers = new HashSet<>();
         for (Message message : meeting.getMessages()) {
-            if (message.isSystem() || !message.isAi()) {
+            if (message.isSystem() || !message.isAi() || message.getRound() <= 0) {
                 continue;
             }
             if (!containsDisagreement(message.getContent())) {

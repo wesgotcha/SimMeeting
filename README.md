@@ -2,10 +2,11 @@
 
 Java 17 版“软件开发团队模拟系统”，围绕模拟项目 **校园二手交易平台 CampusTrade v1.0**，完整跑通：
 
-> **登录 → 选择角色 → 选择会议 → 文字/语音多轮讨论 → 结束会议生成纪要 → 保存记录 → 重启查看历史**
+> **登录 → 选择角色 → 会前自检（API Key 导入情况 / 导入方式 / 麦克风选择） → 选择会议 → 按预设出场顺序 AI 开场 / 用户发言 → 文字/语音多轮讨论 → 结束会议生成纪要 → 保存记录 → 重启查看历史**
 
 - 7 个内置角色，登录后任选其一，其余 6 个角色由 LLM 扮演；AI 不串角、不替用户发言。
-- 3 类会议模板（需求评审会 / 设计评审会 / 迭代复盘会），默认 8 轮；支持 `@角色` 指定回应、`/switch` 二次确认切换角色、`/end` 结束并生成纪要。
+- 3 类会议模板（需求评审会 / 设计评审会 / 迭代复盘会），默认 8 轮；每个模板**预设 7 个角色的出场顺序**：用户占据自己的位置，排在其前的 AI 角色先依次做简短开场，再轮到你发言；后续主回应者按同一预设顺序轮换。
+- 选角色后进入独立的“会前自检”页：展示 DeepSeek / 豆包 API Key 是否已导入、来源与运行模式，说明 3 种导入方式，支持在界面中安全录入 Key（密码遮罩、不回显、不写日志、仅保存到本机 gitignored 的 `config.properties`）并热重载；可枚举麦克风、选择/保存输入设备并做 1.5 秒输入电平测试（不消耗语音识别额度）。
 - 接入 DeepSeek（OpenAI 兼容 HTTP API）与豆包（火山引擎）流式语音；同时提供 **Mock 离线对话** 与 **文件语音离线演示**，没有任何密钥也能完整演示全流程。
 - 前后端都在一个 Java 进程里：**Java 17 + Swing 桌面界面 + 可执行 jar**。不需要 Spring Boot、数据库、前端框架或单独服务器。
 
@@ -56,18 +57,32 @@ chmod +x run.sh
 
 1. 双击 `run.bat`，使用 `demo / Java@2026` 登录（或点“一键填入”再点“登录”）。
 2. 在角色选择页选择任意角色（例如 `R04 赵磊 · 后端开发`），点击“以此角色进入团队会议”。
-3. 在“新建会议”页选择会议模板与目标轮数（默认 8 轮），点击“开始会议”。
-4. 在输入框输入发言并回车。用户每发言一次，系统安排 **1–2 个 AI 角色**回应：
+3. 进入独立“会前自检”页：
+   - 左侧查看 DeepSeek / 豆包 API Key 导入情况（已导入 / 未导入、来源、当前运行模式）与 3 种导入方式；需要时在密码遮罩输入框录入 Key 并点“保存 Key 并重新检测”，留空表示不修改且不回显已有 Key；
+   - 右侧选择麦克风输入设备，点“测试输入（约 1.5 秒）”确认有电平；点“刷新设备”重新枚举；选择结果保存到 `config.properties` 的 `audio.inputDevice`；
+   - 点击“进入新建会议”（未配置 Key 也可进入，自动使用 Mock 对话与离线文件语音）。进入主界面后，侧栏“会前自检”可随时再次打开。
+4. 在“新建会议”页选择会议模板与目标轮数（默认 8 轮），点击“开始会议”。系统会按模板的预设出场顺序自动让排在用户角色之前的 AI 角色依次做简短开场（文字、第 0 轮、不占正式轮次），开场结束后提示“现在轮到你发言”；若你的角色排第一，则由你直接开场。
+5. 在输入框输入发言并回车。用户每发言一次，系统安排 **1–2 个 AI 角色**回应：
    - 写了 `@王工` 则优先由王工回应；`@周敏 @孙悦` 会由两位依次回应，第二位必须提出不同意见；
-   - 没写 `@` 则按角色顺序轮换主回应者，并安排其“冲突搭档”提出不同意见；
+   - 没写 `@` 则按模板预设出场顺序（从用户之后的位置开始）轮换主回应者，并安排其“冲突搭档”提出不同意见；
    - 任何情况下，AI 都不会扮演或代替用户当前角色发言。
-5. 语音交互：
-   - 点击“语音发言”开始录音，再点击“结束并发送”；识别文本会自动作为用户发言发出。
+6. 语音交互：
+   - 点击“语音发言”开始录音，再点击“结束并发送”；识别文本会自动作为用户发言发出。录音使用会前自检中选择的麦克风（留空则系统默认）。
    - 勾选“AI 语音播报”（或使用语音发言时会自动勾选）后，AI 回复会合成语音播放，并在气泡和记录中标记为“语音 / VOICE”。
    - 语音识别、合成、麦克风或扬声器任一步失败，都会给出“发生了什么 + 可以怎么做”的提示，并自动退回文字继续会议。
-6. 输入 `/switch R03`（或 `/switch 3`、`/switch 王工`）可在会议中切换角色：弹出二次确认，确认后更新角色并在对话与纪要中留下角色切换记录。
-7. 完成 8 轮后输入 `/end` 或点击“结束会议”（提前结束也可以，仍会走完纪要流程）：弹出会议纪要，展示参与角色、讨论要点、主要分歧、结论、待办事项（负责人 + 截止日期）。
-8. 关闭程序后重新打开，进入“历史会议”，仍可查看已保存会议的完整对话、纪要与文件位置。
+7. 输入 `/switch R03`（或 `/switch 3`、`/switch 王工`）可在会议中切换角色：弹出二次确认，确认后更新角色并在对话与纪要中留下角色切换记录。
+8. 完成 8 轮后输入 `/end` 或点击“结束会议”（提前结束也可以，仍会走完纪要流程）：弹出会议纪要，展示参与角色、讨论要点、主要分歧、结论、待办事项（负责人 + 截止日期）。
+9. 关闭程序后重新打开，进入“历史会议”，仍可查看已保存会议的完整对话、纪要与文件位置。
+
+### 模板预设出场顺序
+
+| 会议模板 | 预设出场顺序（用户角色占自己的位置；排在其前的 AI 角色先开场） |
+|---|---|
+| 需求评审会 | R01 张岚（产品）→ R07 何总（客户）→ R03 王工（架构）→ R04 赵磊（后端）→ R05 周敏（前端）→ R06 孙悦（测试）→ R02 陈诚（项目经理） |
+| 设计评审会 | R03 王工（架构）→ R04 赵磊（后端）→ R05 周敏（前端）→ R06 孙悦（测试）→ R02 陈诚（项目经理）→ R01 张岚（产品）→ R07 何总（客户） |
+| 迭代复盘会 | R02 陈诚（项目经理）→ R01 张岚（产品）→ R03 王工（架构）→ R04 赵磊（后端）→ R05 周敏（前端）→ R06 孙悦（测试）→ R07 何总（客户） |
+
+例：在需求评审会选 R04，开场会依次由 R01、R07、R03 做简短文字开场，然后轮到用户 R04；在迭代复盘会选 R01，则由 R02 先开场，然后轮到 R01。
 
 ### 可用命令
 
@@ -85,20 +100,27 @@ chmod +x run.sh
 
 所有密钥只从 **`config.properties`** 或 **环境变量** 读取，代码中不写死任何 Key。`config.properties` 已被 `.gitignore` 忽略，不会进入 git。
 
-### 3.1 配置步骤
+### 3.1 导入方式（三种，优先级：环境变量 > config.properties）
 
-```bash
-# 在项目根目录（与 run.bat 同级）
-copy config.example.properties config.properties     # Windows
-cp config.example.properties config.properties       # macOS / Linux
-```
+1. **会前自检页界面录入（推荐）**：选角色后进入会前自检页，在“DeepSeek API Key”“豆包语音 API Key”密码框中粘贴 Key，点击“保存 Key 并重新检测”。
+   - 输入框使用 `JPasswordField` 遮罩，不能复制/剪切；保存后输入框立即清空，界面只显示“已导入 + 来源”，不回显 Key；程序日志与错误提示不记录 Key。
+   - 只写入项目根目录的本机 `config.properties`（保留注释与其他配置，临时文件 + 原子替换，POSIX 下尽量设为仅所有者可读写）；保存后**热重载** DeepSeek / 豆包服务，无需重启。
+   - 留空表示不修改已有 Key；已有的 Key 不会被读回显示。
+2. **手动编辑 `config.properties`**：`copy config.example.properties config.properties`（或 `cp`），按 3.2 / 3.3 填写后重启程序，或在会前自检页点“重新检测”/“进入新建会议”触发热重载。
+3. **环境变量**（优先级最高，重启或重新检测后生效）：
+   - LLM：`DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`LLM_PROVIDER`
+   - 语音：`DOUBAO_API_KEY`、`DOUBAO_APP_ID`、`DOUBAO_ACCESS_TOKEN`、`DOUBAO_ASR_MODE`、`DOUBAO_TTS_MODE`、`DOUBAO_RESOURCE_ID`、`VOICE_PROVIDER`
 
-编辑 `config.properties` 后**重启程序**生效。也可以只设置环境变量（优先级高于配置文件）：
+启动后，侧栏“运行模式”和会前自检页都会显示当前生效的 LLM / 语音模式及 Key 来源；把鼠标悬停在标签上可看到详细状态说明。
 
-- LLM：`DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`LLM_PROVIDER`
-- 语音：`DOUBAO_API_KEY`、`DOUBAO_APP_ID`、`DOUBAO_ACCESS_TOKEN`、`DOUBAO_ASR_MODE`、`DOUBAO_TTS_MODE`、`DOUBAO_RESOURCE_ID`、`VOICE_PROVIDER`
+### 3.1.1 会前自检页与麦克风选择
 
-启动后，侧栏“运行模式”会显示当前生效的 LLM / 语音模式；把鼠标悬停在标签上可看到详细状态说明。
+- **左侧「API Key 导入情况」**：分别显示 DeepSeek 与豆包是否已导入、凭据来源（配置文件 / 环境变量 xxx）、当前模型/ASR/TTS 模式、当前运行状态（例如 Mock 离线、文件语音、实时 ASR 2.0 + TTS 2.0）。只显示状态，不显示任何 Key 内容。
+- **左侧「导入方式与 Key 录入」**：展示 3 种导入方式、配置文件路径（已存在/尚未创建）、密码遮罩输入框、“保存 Key 并重新检测”“打开配置位置”按钮与安全提示。
+- **右侧「麦克风输入设备」**：下拉框列出系统可用的输入设备（含“系统默认输入设备”）；点击“刷新设备”重新枚举；点击“测试输入（约 1.5 秒）”读取实际音量电平并给出峰值/平均值与建议（只读本地音频，不发起识别请求、不消耗豆包额度）。选择后点“保存 Key 并重新检测”或“进入新建会议”即写入 `config.properties` 的 `audio.inputDevice`（`MicrophoneCapture` 按设备名打开对应输入线）。若已保存的设备当前不存在会给出警告，可重新选择或恢复系统默认。
+- **底部**：“重新检测”仅重新读取配置并刷新状态；“进入新建会议”会先保存当前改动再进入主界面。所有修改无需重启即可生效。
+
+> 说明：界面录 Key 的安全性取决于本机环境——Key 仅落在已被 `.gitignore` 忽略的本地 `config.properties`，不会写入 `data/`、会议记录或日志，也不会在界面回显；但仍请不要截图、提交或分享该文件，公用电脑使用后请清理。
 
 ### 3.2 DeepSeek 对话配置
 
@@ -214,7 +236,7 @@ doubao.tts.cluster=volcano_tts
 ### 3.4 安全约定
 
 - API Key 仅从 `config.properties` 或环境变量读取；**不要提交 `config.properties`**，不要截图或发到群里。
-- 日志/错误提示不记录明文 Key、密码或完整个人信息；只记录错误类型与可操作建议。
+- 会前自检页录入 Key 使用密码遮罩输入框，保存后立即清空、不回显已有 Key；`ConfigFileEditor` 原子更新配置文件且错误信息不回显配置值；运行日志/错误提示不记录明文 Key、密码或完整个人信息，只记录错误类型与可操作建议。
 - 密码使用 **PBKDF2-HMAC-SHA256 + 16 字节随机盐（120,000 次迭代）** 存储；`data/users.json` 仅保存 `passwordHash` 与 `salt`。
 - 登录失败统一提示“用户名或密码错误”，不泄露用户名是否存在。
 
@@ -224,7 +246,7 @@ doubao.tts.cluster=volcano_tts
 
 | 路径 | 内容 |
 |---|---|
-| `config.properties` | 本地配置与密钥（**不提交**，参考 `config.example.properties`） |
+| `config.properties` | 本地配置、密钥与麦克风选择（**不提交**，参考 `config.example.properties`；`audio.inputDevice` 留空为系统默认输入设备） |
 | `data/users.json` | 用户列表（id、用户名、加盐哈希、盐、创建时间） |
 | `data/roles.json` | 7 个内置角色的快照（启动时写入） |
 | `data/meetings/drafts/draft_<meetingId>.json` | 进行中会议的草稿（每次发言后更新） |
@@ -278,15 +300,15 @@ SimMeeting/
 └─ src/
    ├─ main/java/com/simmeeting/
    │  ├─ App.java                  # 入口：加载配置、装配服务、启动 Swing
-   │  ├─ config/                   # AppPaths、AppConfig
+   │  ├─ config/                   # AppPaths、AppConfig、ConfigFileEditor（安全更新本机配置）
    │  ├─ model/                    # User、Role、Meeting、Message、MeetingTemplate、MeetingSummary、TodoItem、LlmRequest/LlmReply
    │  ├─ exception/                # TeamSimException 及 Auth/Validation/Llm/Voice/Storage 子类
    │  ├─ repository/               # UserRepository、MeetingRepository 接口 + JSON 文件实现
-   │  ├─ service/                  # AuthService、RoleCatalog、RoleService、MeetingService、ResponderSelector、SummaryService、Prompt 相关、AppBootstrap、AppServices
+   │  ├─ service/                  # AuthService、RoleCatalog、RoleService、MeetingService、SpeakingOrder、ResponderSelector、SummaryService、Prompt 相关、AppBootstrap、AppServices（支持配置热重载）
    │  ├─ llm/                      # LlmClient 接口、HttpLlmClient、MockLlmClient、FallbackLlmClient、LlmClientFactory、PromptBuilder、OutputGuard
-   │  ├─ voice/                    # VoiceService/VoiceInputSession 接口、DoubaoVoiceService（Realtime/SAUC ASR + TTS 2.0/3.0/V1）、FileVoiceService、AudioPlayer、MicrophoneCapture、SaucProtocol、PcmAudio、VoiceServiceFactory
-   │  └─ ui/                       # Swing 界面：MainFrame、LoginPanel、RoleSelectPanel、AppShellPanel、MeetingSetupPanel、MeetingPanel、HistoryPanel、SummaryDialog、MeetingDetailView、Theme、UiComponents、HtmlUtil
-   └─ test/java/com/simmeeting/    # JUnit 5 测试（43 个）
+   │  ├─ voice/                    # VoiceService/VoiceInputSession 接口、DoubaoVoiceService（Realtime/SAUC ASR + TTS 2.0/3.0/V1）、FileVoiceService、AudioPlayer、MicrophoneCapture、AudioDevices（设备枚举与输入测试）、SaucProtocol、PcmAudio、VoiceServiceFactory
+   │  └─ ui/                       # Swing 界面：MainFrame、LoginPanel、RoleSelectPanel、PreflightPanel（会前自检）、AppShellPanel、MeetingSetupPanel、MeetingPanel、HistoryPanel、SummaryDialog、MeetingDetailView、Theme、UiComponents、HtmlUtil
+   └─ test/java/com/simmeeting/    # JUnit 5 测试（52 个）
 ```
 
 ### 5.1 面向对象与技术点对应
@@ -325,13 +347,14 @@ SimMeeting/
 mvn test
 ```
 
-当前共 **43 个 JUnit 5 测试**，全部通过，覆盖：
+当前共 **52 个 JUnit 5 测试**，全部通过，覆盖：
 
 - `AuthServiceTest`：演示账号、PBKDF2 加盐哈希、密码规则、用户名唯一（忽略大小写）、错误提示、重启后登录。
 - `RoleCatalogTest`：7 个角色完整字段、唯一编号/姓名、7 个不同 TTS 2.0/3.0/V1 音色、编号/数字/姓名/岗位解析、只读集合。
 - `PromptAndMockLlmTest`：提示词包含角色设定、项目背景、会议议题、最近 6 条对话、用户当前角色、“只输出该角色的一段发言”；7 个角色 Mock 回复互不相同且长度合理；分歧语句必含明确不同意见；`OutputGuard` 防泄露。
 - `HttpLlmClientTest`：本地 `HttpServer` 模拟 DeepSeek 接口——成功请求结构、401 不重试、429 重试一次后成功、5xx 重试一次后失败、超时、非法 JSON/提示词泄露拦截、降级封装、Factory 模式选择。
-- `MeetingServiceTest`：离线完整 8 轮会议与保存文件、@ 优先、禁止 @ 自己、按顺序轮换与冲突搭档、角色切换记录、提前结束仍走完纪要、三类模板结论不同、LLM 失败兜底不崩溃、空输入/超长输入/第 9 轮拦截、语音输入记录为 `VOICE`、AI 语音回复记为 `VOICE` 及语音播报异常时回退 `TEXT`。
+- `MeetingServiceTest`：三类模板预设出场顺序覆盖 7 个角色且不重复；用户之前的 AI 角色按预设顺序做第 0 轮文字开场、用户排第一时直接开场、开场完成前禁止发言、开场幂等；离线完整 8 轮会议与保存文件、@ 优先、禁止 @ 自己、从用户之后按预设顺序轮换与冲突搭档、角色切换记录、提前结束仍走完纪要、三类模板结论不同、LLM 失败兜底不崩溃（含开场阶段）、空输入/超长输入/第 9 轮拦截、语音输入记录为 `VOICE`、AI 语音回复记为 `VOICE` 及语音播报异常时回退 `TEXT`。
+- `PreflightConfigTest`：`ConfigFileEditor` 只更新目标键并保留注释与其他配置、缺失时从示例创建、清理值中的换行、错误信息不回显密钥；`AppConfig` 的 `audio.inputDevice` 与 Key 来源（配置文件 / 空来源）读取。
 - `RepositoryTest`：会议 JSON/TXT 往返、文件名规则、重复秒后缀、草稿清理、损坏会议文件跳过、只读/路径错误转换为 `StorageException`、用户仓储读写与大小写不敏感唯一性。
 - `VoiceAndConfigTest`：文件语音读取模拟文本、WAV 生成、PCM/WAV 头校验、SAUC 二进制协议帧构造与解析（首包/音频/正负序列/服务端响应/错误帧）、配置默认值/覆盖/非法值回退、VoiceServiceFactory 在 2.0/3.0/旧版/缺凭据/强制文件模式下的选择。
 - `DoubaoTtsV2Test`：本地 `HttpServer` 模拟 TTS 2.0 接口——校验 `X-Api-Key`/`X-Api-Resource-Id: seed-tts-2.0`/`speaker`/PCM 参数、多段 Base64 音频拼接、流内错误码提示、HTTP 403 错误信息提取。
@@ -346,11 +369,13 @@ mvn test
 |---|---|
 | 双击 `run.bat` 提示找不到 Java 17 | 安装 JDK 17（如 Eclipse Temurin 17），或设置 `JAVA_HOME` 后重新打开 `run.bat`；脚本会自动搜索常见安装路径。 |
 | 程序启动报权限/目录错误 | 项目目录不可写。把项目移动到用户目录（如 `D:\SimMeeting`）后重试；不要放在 `Program Files`。 |
-| 侧栏显示 Mock 离线 | 没填 `deepseek.apiKey`。填写 `config.properties` 或设置环境变量 `DEEPSEEK_API_KEY` 后重启。 |
+| 侧栏显示 Mock 离线 | 没填 `deepseek.apiKey`。到“会前自检”页录入并保存，或填写 `config.properties` / 设置环境变量 `DEEPSEEK_API_KEY` 后点击“重新检测”。 |
+| 会前自检显示“未导入”但已设置环境变量 | 环境变量优先级高于配置文件；确认启动程序的进程能看到该变量（从终端启动或重新打开程序后点“重新检测”）。 |
 | DeepSeek 返回 401 | API Key 错误/过期或模型无权限；检查 `deepseek.apiKey`、`deepseek.model`。 |
 | DeepSeek 返回 429 / 超时 | 限流、余额不足或网络不通；稍后重试或检查余额。开启 `fallbackToMock=true` 时会议不会中断。 |
-| 找不到 config.properties | 文件必须放在项目根目录（与 `run.bat` 同级，或 `simmeeting.home` 指定目录）；也可以使用环境变量。 |
-| 语音发言失败 | 未配置完整豆包凭据时会使用文件语音（读取 `data/voice/mock_transcript.txt`）；使用豆包时检查 `doubao.apiKey` 或 `appId/accessToken`、`asr.mode`、麦克风权限与是否被其他程序占用。 |
+| 找不到 config.properties | 文件必须放在项目根目录（与 `run.bat` 同级，或 `simmeeting.home` 指定目录）；可以在会前自检页点“保存 Key 并重新检测”自动从示例创建，也可以使用环境变量。 |
+| 麦克风列表为空/测试失败 | 确认已插入麦克风、Windows 隐私设置允许桌面应用访问麦克风、设备未被其他程序独占；在会前自检页点“刷新设备”，优先选“系统默认输入设备”或具体设备后重新“测试输入”。 |
+| 语音发言失败 | 未配置完整豆包凭据时会使用文件语音（读取 `data/voice/mock_transcript.txt`）；使用豆包时检查 `doubao.apiKey` 或 `appId/accessToken`、`asr.mode`、会前自检里选择的 `audio.inputDevice`、麦克风权限与是否被其他程序占用。 |
 | 语音播报失败/没有声音 | 检查音频输出设备；豆包 TTS 失败时常见原因是当前项目未开通所选 TTS 模式、音色与 `tts.mode` 不匹配（2.0 用 `*_uranus_bigtts`，3.0 用 `multi_*_v3_uranus_bigtts`）或额度不足。失败会自动保留文字回复。 |
 | 豆包提示 `requested resource not granted` 或 `resource ID is mismatched` | `not granted`：到豆包语音控制台左上角切换到 API Key 所属项目，在“开通管理”中开通对应模型（“语音合成 2.0”对应 `doubao.tts.mode=v2`，“语音合成 3.0”对应 `v3`），并确认 `doubao.tts.v2ResourceId=seed-tts-2.0`；`mismatched`：音色 ID 与当前 TTS 版本不匹配，用控制台已开通音色覆盖 `doubao.voice.R01`–`R07`。 |
 | 豆包提示 `voice_type`/音色不存在 | 用控制台已开通音色覆盖 `doubao.voice.R01`–`R07`；V1、TTS 2.0 与 TTS 3.0 的音色 ID 不通用。 |

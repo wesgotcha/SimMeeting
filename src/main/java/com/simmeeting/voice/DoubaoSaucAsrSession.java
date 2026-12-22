@@ -137,7 +137,7 @@ final class DoubaoSaucAsrSession implements VoiceInputSession, WebSocket.Listene
         }
 
         try {
-            mic = new MicrophoneCapture(this::onAudio, this::onCaptureError);
+            mic = new MicrophoneCapture(config.audioInputDevice(), this::onAudio, this::onCaptureError);
             mic.start();
         } catch (VoiceException e) {
             closeQuietly();
