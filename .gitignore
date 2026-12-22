@@ -9,6 +9,8 @@ config.properties
 *.local.properties
 
 # Logs and IDE files
+AGENTS.md
+docs/
 *.log
 .idea/
 *.iml

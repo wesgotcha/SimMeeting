@@ -1,5 +1,7 @@
 # SimMeeting · 软件开发团队模拟系统
 
+**仓库地址**：https://github.com/wesgotcha/SimMeeting
+
 Java 17 版“软件开发团队模拟系统”，围绕模拟项目 **校园二手交易平台 CampusTrade v1.0**，完整跑通：
 
 > **登录 → 选择角色 → 会前自检（API Key 导入情况 / 导入方式 / 麦克风选择） → 选择会议 → 按预设出场顺序 AI 开场 / 用户发言 → 文字/语音多轮讨论 → 结束会议生成纪要 → 保存记录 → 重启查看历史**
@@ -293,23 +295,27 @@ doubao.tts.cluster=volcano_tts
 
 ```text
 SimMeeting/
+├─ README.md                       # 项目说明、运行方式与配置指南
 ├─ pom.xml                         # Maven 配置：JDK 17、Gson、JUnit 5、Shade 可执行 jar
 ├─ config.example.properties       # 配置示例（提交到 git）
 ├─ run.bat / run.sh / build.bat    # 一键启动 / 构建脚本
-├─ release/SimMeeting.jar          # 已打包的可执行 jar（内嵌 Gson）
-├─ spec.docx                       # 作业 spec
+├─ .gitignore / .gitattributes     # 忽略本地配置、数据、构建输出与文档目录；统一换行
+├─ release/
+│  ├─ SimMeeting.jar               # 已打包的可执行 jar（内嵌 Gson）
+│  └─ SimMeeting-1.0.0.zip         # 发布压缩包（含启动脚本、jar、配置示例与 README）
 └─ src/
    ├─ main/java/com/simmeeting/
    │  ├─ App.java                  # 入口：加载配置、装配服务、启动 Swing
-   │  ├─ config/                   # AppPaths、AppConfig、ConfigFileEditor（安全更新本机配置）
-   │  ├─ model/                    # User、Role、Meeting、Message、MeetingTemplate、MeetingSummary、TodoItem、LlmRequest/LlmReply
+   │  ├─ config/                   # AppPaths、AppConfig、ConfigFileEditor（读取配置与安全更新本机配置）
+   │  ├─ model/                    # User、Role、Meeting、Message、MessageType、MeetingStatus、MeetingTemplate、MeetingSummary、TodoItem、LlmRequest、LlmReply
    │  ├─ exception/                # TeamSimException 及 Auth/Validation/Llm/Voice/Storage 子类
-   │  ├─ repository/               # UserRepository、MeetingRepository 接口 + JSON 文件实现
-   │  ├─ service/                  # AuthService、RoleCatalog、RoleService、MeetingService、SpeakingOrder、ResponderSelector、SummaryService、Prompt 相关、AppBootstrap、AppServices（支持配置热重载）
+   │  ├─ repository/               # UserRepository / MeetingRepository 接口 + JsonUserRepository / JsonMeetingRepository 实现
+   │  ├─ service/                  # AppBootstrap、AppServices、AuthService、PasswordHasher、RoleCatalog、RoleService、MeetingService、SpeakingOrder、ResponderSelector、SummaryService、TurnListener、ProjectInfo
    │  ├─ llm/                      # LlmClient 接口、HttpLlmClient、MockLlmClient、FallbackLlmClient、LlmClientFactory、PromptBuilder、OutputGuard
-   │  ├─ voice/                    # VoiceService/VoiceInputSession 接口、DoubaoVoiceService（Realtime/SAUC ASR + TTS 2.0/3.0/V1）、FileVoiceService、AudioPlayer、MicrophoneCapture、AudioDevices（设备枚举与输入测试）、SaucProtocol、PcmAudio、VoiceServiceFactory
-   │  └─ ui/                       # Swing 界面：MainFrame、LoginPanel、RoleSelectPanel、PreflightPanel（会前自检）、AppShellPanel、MeetingSetupPanel、MeetingPanel、HistoryPanel、SummaryDialog、MeetingDetailView、Theme、UiComponents、HtmlUtil
-   └─ test/java/com/simmeeting/    # JUnit 5 测试（60 个）
+   │  ├─ voice/                    # VoiceService/VoiceInputSession 接口、DoubaoVoiceService（Realtime/SAUC ASR + TTS 2.0/3.0/V1）、DoubaoRealtimeAsrSession、DoubaoSaucAsrSession、FileVoiceService、AudioPlayer、MicrophoneCapture、AudioDevices、SaucProtocol、PcmAudio、VoiceServiceFactory
+   │  ├─ ui/                       # Swing 界面：MainFrame、LoginPanel、RoleSelectPanel、PreflightPanel（会前自检）、AppShellPanel、MeetingSetupPanel、MeetingPanel、HistoryPanel、SummaryDialog、MeetingDetailView、Theme、UiComponents、HtmlUtil
+   │  └─ util/                     # Ids、JsonUtil、TimeUtil
+   └─ test/java/com/simmeeting/    # JUnit 5 测试（60 个）：config/、llm/、repository/、service/、voice/
 ```
 
 ### 5.1 面向对象与技术点对应
