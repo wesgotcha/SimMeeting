@@ -88,6 +88,7 @@ public class MeetingPanel extends JPanel {
     private final AppButton voiceButton = new AppButton("语音发言", ButtonKind.SECONDARY);
     private final AppButton endButton = new AppButton("结束会议", ButtonKind.DANGER);
     private final JCheckBox autoSpeakBox = new JCheckBox("AI 语音播报");
+    private final boolean initialVoiceBroadcast;
     private final JLabel hintLabel = new JLabel();
     private final RoundedPanel voiceBanner = new RoundedPanel(new BorderLayout(), Theme.PRIMARY_LIGHT, null, 12);
     private final JLabel voiceBannerLabel = new JLabel();
@@ -106,9 +107,14 @@ public class MeetingPanel extends JPanel {
     private long lastAiDisplayAt;
 
     public MeetingPanel(AppServices services, Meeting meeting, Listener listener) {
+        this(services, meeting, services.voiceCloudActive(), listener);
+    }
+
+    public MeetingPanel(AppServices services, Meeting meeting, boolean voiceBroadcast, Listener listener) {
         this.services = services;
         this.meeting = meeting;
         this.listener = listener;
+        this.initialVoiceBroadcast = voiceBroadcast;
         this.currentRole = services.roleService().findById(meeting.getUserRoleId())
                 .orElse(services.roleService().list().get(0));
 
@@ -135,7 +141,7 @@ public class MeetingPanel extends JPanel {
 
         add(buildComposer(), BorderLayout.SOUTH);
 
-        autoSpeakBox.setSelected(services.voiceCloudActive());
+        autoSpeakBox.setSelected(initialVoiceBroadcast);
         renderExistingMessages();
         updateHeader();
         updateControls();

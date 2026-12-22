@@ -1,6 +1,7 @@
 package com.simmeeting.ui;
 
 import com.simmeeting.model.MeetingTemplate;
+import com.simmeeting.service.AppServices;
 import com.simmeeting.ui.UiComponents.AppButton;
 import com.simmeeting.ui.UiComponents.ButtonKind;
 import com.simmeeting.ui.UiComponents.PillLabel;
@@ -9,6 +10,7 @@ import com.simmeeting.ui.UiComponents.RoundedPanel;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -30,15 +32,16 @@ import java.util.function.Consumer;
  * 新建会议页：3 类会议模板 + 议题/轮数设置。
  */
 public class MeetingSetupPanel extends JPanel {
-    public record StartRequest(MeetingTemplate template, String topic, int rounds) {
+    public record StartRequest(MeetingTemplate template, String topic, int rounds, boolean voiceBroadcast) {
     }
 
     private final List<TemplateCard> cards = new ArrayList<>();
     private final JTextField topicField = new JTextField();
     private final JComboBox<Integer> roundsBox = new JComboBox<>(new Integer[]{8, 9, 10});
+    private final JCheckBox voiceBroadcastBox = new JCheckBox("AI 语音播报");
     private MeetingTemplate selected;
 
-    public MeetingSetupPanel(Consumer<StartRequest> onStart) {
+    public MeetingSetupPanel(AppServices services, Consumer<StartRequest> onStart) {
         setLayout(new BorderLayout());
         setBackground(Theme.BG);
         setBorder(BorderFactory.createEmptyBorder(24, 28, 22, 28));
@@ -69,13 +72,16 @@ public class MeetingSetupPanel extends JPanel {
         }
         add(cardRow, BorderLayout.CENTER);
 
-        add(buildOptions(onStart), BorderLayout.SOUTH);
+        add(buildOptions(services, onStart), BorderLayout.SOUTH);
         selectTemplate(MeetingTemplate.REQUIREMENTS_REVIEW);
     }
 
-    private JPanel buildOptions(Consumer<StartRequest> onStart) {
-        RoundedPanel panel = new RoundedPanel(new BorderLayout(18, 0), Theme.SURFACE, Theme.BORDER, 16);
-        panel.setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
+    private JPanel buildOptions(AppServices services, Consumer<StartRequest> onStart) {
+        RoundedPanel panel = new RoundedPanel(new BorderLayout(0, 10), Theme.SURFACE, Theme.BORDER, 16);
+        panel.setBorder(BorderFactory.createEmptyBorder(14, 18, 12, 18));
+
+        JPanel mainRow = new JPanel(new BorderLayout(18, 0));
+        mainRow.setOpaque(false);
 
         JPanel topicGroup = new JPanel();
         topicGroup.setOpaque(false);
@@ -91,7 +97,7 @@ public class MeetingSetupPanel extends JPanel {
         topicGroup.add(topicLabel);
         topicGroup.add(Box.createVerticalStrut(6));
         topicGroup.add(topicWrap);
-        panel.add(topicGroup, BorderLayout.CENTER);
+        mainRow.add(topicGroup, BorderLayout.CENTER);
 
         JPanel right = new JPanel();
         right.setOpaque(false);
@@ -121,14 +127,33 @@ public class MeetingSetupPanel extends JPanel {
         start.setMaximumSize(new Dimension(150, 44));
         start.setAlignmentY(Component.BOTTOM_ALIGNMENT);
         start.addActionListener(e -> onStart.accept(new StartRequest(selected, topicField.getText(),
-                roundsBox.getSelectedItem() instanceof Integer i ? i : 8)));
+                roundsBox.getSelectedItem() instanceof Integer i ? i : 8, voiceBroadcastBox.isSelected())));
         JPanel startHolder = new JPanel(new BorderLayout());
         startHolder.setOpaque(false);
         startHolder.setBorder(BorderFactory.createEmptyBorder(22, 0, 0, 0));
         startHolder.add(start, BorderLayout.CENTER);
         startHolder.setMaximumSize(new Dimension(150, 70));
         right.add(startHolder);
-        panel.add(right, BorderLayout.EAST);
+        mainRow.add(right, BorderLayout.EAST);
+        panel.add(mainRow, BorderLayout.CENTER);
+
+        JPanel voiceRow = new JPanel(new BorderLayout(12, 0));
+        voiceRow.setOpaque(false);
+        voiceBroadcastBox.setOpaque(false);
+        voiceBroadcastBox.setFont(Theme.font(13, Font.BOLD));
+        voiceBroadcastBox.setForeground(Theme.PRIMARY);
+        voiceBroadcastBox.setFocusPainted(false);
+        voiceBroadcastBox.setSelected(services.voiceCloudActive());
+        voiceBroadcastBox.setToolTipText("开启后，AI 开场白与回应会通过语音播放（" + services.voiceDisplayName()
+                + "）；进入会议后仍可随时切换。");
+        JLabel voiceHint = new JLabel(services.voiceCloudActive()
+                ? "开场白与 AI 回应使用语音播报（" + services.voiceDisplayName() + "），取消勾选可节省合成额度。"
+                : "当前未配置在线语音；勾选后将尝试使用本地语音播报，失败时自动保留文字。");
+        voiceHint.setFont(Theme.font(12, Font.PLAIN));
+        voiceHint.setForeground(Theme.MUTED);
+        voiceRow.add(voiceBroadcastBox, BorderLayout.WEST);
+        voiceRow.add(voiceHint, BorderLayout.CENTER);
+        panel.add(voiceRow, BorderLayout.SOUTH);
         return panel;
     }
 

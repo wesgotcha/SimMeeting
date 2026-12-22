@@ -66,7 +66,7 @@ public class AppShellPanel extends JPanel {
         add(buildSidebar(), BorderLayout.WEST);
 
         content.setBackground(Theme.BG);
-        setupPanel = new MeetingSetupPanel(this::startMeeting);
+        setupPanel = new MeetingSetupPanel(services, this::startMeeting);
         historyPanel = new HistoryPanel(services, this::showSetup);
         content.add(setupPanel, CARD_SETUP);
         content.add(historyPanel, CARD_HISTORY);
@@ -270,7 +270,7 @@ public class AppShellPanel extends JPanel {
         try {
             Meeting meeting = services.meetingService().startMeeting(user, currentRole.getId(),
                     request.template(), request.topic(), request.rounds());
-            openMeeting(meeting);
+            openMeeting(meeting, request.voiceBroadcast());
         } catch (TeamSimException e) {
             JOptionPane.showMessageDialog(this, e.getDisplayMessage(), "无法开始会议", JOptionPane.WARNING_MESSAGE);
         } catch (RuntimeException e) {
@@ -280,9 +280,9 @@ public class AppShellPanel extends JPanel {
         }
     }
 
-    private void openMeeting(Meeting meeting) {
+    private void openMeeting(Meeting meeting, boolean voiceBroadcast) {
         cleanupActiveMeeting();
-        MeetingPanel panel = new MeetingPanel(services, meeting, new MeetingPanel.Listener() {
+        MeetingPanel panel = new MeetingPanel(services, meeting, voiceBroadcast, new MeetingPanel.Listener() {
             @Override
             public void onRoleChanged(Role newRole) {
                 currentRole = newRole;
